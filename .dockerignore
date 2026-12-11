@@ -9,5 +9,5 @@ docs
 *.db
 *.env
 # Secretos (claves de las estaciones y de WM_W): nunca entran en una imagen
-**/credentials
+**/credentials/*.properties
 **/weather.txt

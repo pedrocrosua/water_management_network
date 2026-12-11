@@ -16,8 +16,9 @@ build/
 !lab.env
 *.pem
 *.key
-# authKey de cada estación (la guarda el Monitor tras el alta en WM_Registry)
-credentials/
+# authKey de cada estación (la guarda el Monitor tras el alta en WM_Registry). Solo los
+# .properties: el paquete Java credentials del Monitor sí se sube.
+**/credentials/*.properties
 
 # Bases de datos locales y logs
 *.db
