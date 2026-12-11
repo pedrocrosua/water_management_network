@@ -29,6 +29,8 @@ if [[ -f "$project_dir/lab.env" ]]; then
 fi
 
 export OPERATOR_ID="$operator_id"
+# IP de este PC: va en cada petición de riego, para la auditoría de Central.
+export OPERATOR_IP="${OPERATOR_IP:-$(hostname -I 2>/dev/null | awk '{print $1}')}"
 container="WM_FO_$operator_id"
 
 if docker container inspect "$container" >/dev/null 2>&1; then

@@ -18,7 +18,7 @@ services:
         APP_NAME: WM_FO
     stdin_open: true
     tty: true
-    command: ["--operator.id=${OPERATOR_ID:?set OPERATOR_ID}",
+    command: ["--operator.id=${OPERATOR_ID:?set OPERATOR_ID}", "--operator.ip=${OPERATOR_IP:-}",
               "--spring.kafka.bootstrap-servers=${KAFKA_BOOTSTRAP:?set KAFKA_BOOTSTRAP in lab.env}"]
     volumes:
       - ./requests:/app/requests:ro

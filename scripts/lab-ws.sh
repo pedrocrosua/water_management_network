@@ -8,7 +8,8 @@ if [[ $# == 1 && ( "$1" == --help || "$1" == -h ) ]]; then
     printf '%s\n' "$usage"
     printf 'Run the Monitor or the Engine of one Watering Station in this terminal.\n'
     printf 'Each station needs two terminals: first its monitor, then its engine.\n'
-    printf 'Central and Kafka addresses are read from lab.env.\n'
+    printf 'The first time, choose 1 in the monitor menu to sign up the station in WM_Registry.\n'
+    printf 'Central, Registry and Kafka addresses are read from lab.env.\n'
     exit 0
 fi
 
@@ -39,10 +40,12 @@ fi
 
 export STATION_ID="$station_id"
 export STATION_LOCATION="${3:-}"
+# IP de este PC: la estación la declara al autenticarse, para la auditoría de Central.
+export STATION_IP="${STATION_IP:-$(hostname -I 2>/dev/null | awk '{print $1}')}"
 
 if [[ $role == monitor ]]; then
     container="WM_WS_M_$station_id"
-    run_options=(--no-TTY --use-aliases)   # el engine lo encuentra por el nombre "monitor"
+    run_options=(--use-aliases)   # el engine lo encuentra por el nombre "monitor"
 else
     container="WM_WS_E_$station_id"
     run_options=()

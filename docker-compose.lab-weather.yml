@@ -1,0 +1,26 @@
+# PC del laboratorio con la oficina del clima (WM_W): el mismo que el de los operarios.
+# Se arranca en su propia terminal con el script:
+#
+#   ./scripts/lab-weather.sh
+#
+# weather-office/weather.txt (API key de OpenWeather, token de API_Central y la ciudad de cada
+# estación) se queda en este PC y no se sube. Se monta la carpeta, no el fichero: así el
+# contenedor ve también los cambios hechos a mano desde el PC, sin reiniciar.
+# API_Central se ejecuta en otro sitio: su dirección está en lab.env.
+
+services:
+
+  # Interactivo: el menú necesita su propia terminal
+  weather:
+    image: wm-weather:lab
+    build:
+      context: .
+      args:
+        MODULE: wm-weather
+        APP_NAME: WM_W
+    stdin_open: true
+    tty: true
+    command: ["--weather.file=weather-office/weather.txt",
+              "--api-central.url=${API_CENTRAL_URL:?set API_CENTRAL_URL in lab.env}"]
+    volumes:
+      - ./weather-office:/app/weather-office

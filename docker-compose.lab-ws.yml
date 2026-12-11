@@ -5,10 +5,11 @@
 #   ./scripts/lab-ws.sh monitor WS-01 "Parque de Canalejas"
 #   ./scripts/lab-ws.sh engine WS-01
 #
-# Central y Kafka se ejecutan en otro sitio: sus direcciones están en lab.env.
+# Central, Registry y Kafka se ejecutan en otro sitio: sus direcciones están en lab.env.
 
 services:
 
+  # Interactivo: el menú (1 alta, 2 baja, 3 autenticarse, 4 estado) necesita su propia terminal
   monitor:
     image: wm-ws-monitor:lab
     build:
@@ -16,9 +17,14 @@ services:
       args:
         MODULE: wm-ws-monitor
         APP_NAME: WM_WS_M
+    stdin_open: true
+    tty: true
     command: ["--engine.port=6000",
               "--central.host=${CENTRAL_HOST:?set CENTRAL_HOST in lab.env}", "--central.port=${CENTRAL_PORT:-5000}",
-              "--station.id=${STATION_ID:?set STATION_ID}", "--station.location=${STATION_LOCATION:-}"]
+              "--station.id=${STATION_ID:?set STATION_ID}", "--station.location=${STATION_LOCATION:-}",
+              "--registry.url=${REGISTRY_URL:?set REGISTRY_URL in lab.env}", "--station.ip=${STATION_IP:-}"]
+    volumes:
+      - monitor-credentials:/app/credentials   # la authKey de la estación sobrevive a los reinicios
 
   # Interactivo: el menú necesita su propia terminal
   engine:
@@ -37,3 +43,4 @@ services:
 
 volumes:
   engine-data:
+  monitor-credentials:

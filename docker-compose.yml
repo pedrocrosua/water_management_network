@@ -2,8 +2,14 @@
 #
 #   docker compose up -d kafka                     # broker de eventos
 #   docker compose up -d --build wm-central        # Central + panel en http://localhost:8080
+#   docker compose up -d --build wm-registry api-central wm-front
+#                                                  # Registry, API_Central (http://localhost:8083)
+#                                                  # y Front (http://localhost:8084)
 #   docker compose up -d kafka-ui                  # Kafbat UI en http://localhost:8081
 #   docker compose run --rm maven mvn -B verify    # compilar y probar dentro de Docker
+#
+# Los tokens de la API interna y de las alertas tienen aquí un valor de desarrollo; en Railway
+# son variables secretas de cada servicio.
 
 services:
 
@@ -61,27 +67,96 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+    environment:
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-internal-token}
     command: ["--socket.port=5000", "--db.path=/data/wm.db",
               "--spring.kafka.bootstrap-servers=kafka:9092"]
 
+  # Alta y baja de las estaciones; habla con Central por su API interna
+  wm-registry:
+    build:
+      context: .
+      args:
+        MODULE: wm-registry
+        APP_NAME: WM_Registry
+    container_name: WM_Registry
+    ports:
+      - "8082:8080"
+    depends_on: [wm-central]
+    environment:
+      CENTRAL_URL: http://wm-central:8080
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-internal-token}
+
+  # API REST pública para el Front y para WM_W
+  api-central:
+    build:
+      context: .
+      args:
+        MODULE: wm-api-central
+        APP_NAME: API_Central
+    container_name: API_Central
+    ports:
+      - "8083:8080"
+    depends_on: [wm-central]
+    environment:
+      CENTRAL_URL: http://wm-central:8080
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-internal-token}
+      ALERTS_TOKEN: ${ALERTS_TOKEN:-local-alerts-token}
+
+  # Página pública: el navegador pide los datos a API_Central en http://localhost:8083
+  wm-front:
+    build:
+      context: .
+      args:
+        MODULE: wm-front
+        APP_NAME: WM_Front
+    container_name: WM_Front
+    ports:
+      - "8084:8080"
+    environment:
+      API_CENTRAL_URL: http://localhost:8083
+
+  # Interactivo: "docker compose run --rm weather". Lee weather-office/weather.txt (copia de
+  # wm-weather/weather.example.txt con la API key y TOKEN=local-alerts-token).
+  weather:
+    build:
+      context: .
+      args:
+        MODULE: wm-weather
+        APP_NAME: WM_W
+    depends_on: [api-central]
+    stdin_open: true
+    tty: true
+    command: ["--weather.file=weather-office/weather.txt", "--api-central.url=http://api-central:8080"]
+    volumes:
+      - ./weather-office:/app/weather-office
+
+  # Interactivo (menú: 1 alta, 2 baja, 3 autenticarse, 4 estado). En su propia terminal:
+  #   docker compose run --rm --use-aliases ws1-monitor
   ws1-monitor:
     build:
       context: .
       args:
         MODULE: wm-ws-monitor
         APP_NAME: WM_WS_M
-    depends_on: [wm-central]
+    depends_on: [wm-central, wm-registry]
+    stdin_open: true
+    tty: true
     command: ["--engine.port=6000", "--central.host=wm-central", "--central.port=5000",
-              "--station.id=WS-01", "--station.location=Parque de Canalejas"]
+              "--station.id=WS-01", "--station.location=Parque de Canalejas",
+              "--registry.url=http://wm-registry:8080"]
+    volumes:
+      - ws1-monitor-credentials:/app/credentials   # la authKey sobrevive a los reinicios
 
-  # Interactivo: se ejecuta en su propia terminal con "docker compose run --rm ws1-engine"
+  # Interactivo: se ejecuta en su propia terminal, después de su Monitor, con
+  # "docker compose run --rm ws1-engine". Si su Monitor aún no está, lo reintenta solo.
   ws1-engine:
     build:
       context: .
       args:
         MODULE: wm-ws-engine
         APP_NAME: WM_WS_E
-    depends_on: [ws1-monitor, kafka]
+    depends_on: [kafka]
     stdin_open: true
     tty: true
     command: ["--monitor.host=ws1-monitor", "--monitor.port=6000",
@@ -89,24 +164,32 @@ services:
     volumes:
       - ws1-engine-data:/app/data
 
+  # Interactivo (menú: 1 alta, 2 baja, 3 autenticarse, 4 estado). En su propia terminal:
+  #   docker compose run --rm --use-aliases ws2-monitor
   ws2-monitor:
     build:
       context: .
       args:
         MODULE: wm-ws-monitor
         APP_NAME: WM_WS_M
-    depends_on: [wm-central]
+    depends_on: [wm-central, wm-registry]
+    stdin_open: true
+    tty: true
     command: ["--engine.port=6000", "--central.host=wm-central", "--central.port=5000",
-              "--station.id=WS-02", "--station.location=Jardines de Abril"]
+              "--station.id=WS-02", "--station.location=Jardines de Abril",
+              "--registry.url=http://wm-registry:8080"]
+    volumes:
+      - ws2-monitor-credentials:/app/credentials   # la authKey sobrevive a los reinicios
 
-  # Interactivo: se ejecuta en su propia terminal con "docker compose run --rm ws2-engine"
+  # Interactivo: se ejecuta en su propia terminal, después de su Monitor, con
+  # "docker compose run --rm ws2-engine". Si su Monitor aún no está, lo reintenta solo.
   ws2-engine:
     build:
       context: .
       args:
         MODULE: wm-ws-engine
         APP_NAME: WM_WS_E
-    depends_on: [ws2-monitor, kafka]
+    depends_on: [kafka]
     stdin_open: true
     tty: true
     command: ["--monitor.host=ws2-monitor", "--monitor.port=6000",
@@ -160,3 +243,5 @@ volumes:
   wm-data:
   ws1-engine-data:
   ws2-engine-data:
+  ws1-monitor-credentials:
+  ws2-monitor-credentials:

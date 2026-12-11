@@ -292,9 +292,10 @@ Queda pendiente la memoria de la práctica.
 
 ## Despliegue en el laboratorio
 
-`WM_Central` y Kafka se ejecutan en la nube (Railway). Cada PC del laboratorio solo
-necesita Docker, git y una copia del repositorio. Las direcciones de Central y Kafka ya
-están en `lab.env`; si cambian en Railway, se cambian en ese fichero.
+`WM_Central`, `WM_Registry`, `API_Central`, el Front y Kafka se ejecutan en la nube (Railway).
+Cada PC del laboratorio solo necesita Docker, git y una copia del repositorio. Las
+direcciones de Railway están en `lab.env`; si cambian, se cambian en ese fichero. En
+`lab.env` no va ningún token.
 
 **PC de las estaciones.** Cada estación necesita dos terminales: primero su Monitor y
 después su Engine.
@@ -304,11 +305,25 @@ después su Engine.
 ./scripts/lab-ws.sh engine WS-01                          # terminal 2
 ```
 
-**PC de los operarios.** Una terminal por operario:
+La primera vez, en el menú del Monitor se elige `1` para dar de alta la estación en
+`WM_Registry`. Su `authKey` se guarda en un volumen de Docker y, desde entonces, el Monitor
+se autentica solo al arrancar. Si Central revoca la clave, se elige `3` para volver a
+autenticarse.
+
+**PC de los operarios y del clima.** Una terminal por operario y otra para `WM_W`:
 
 ```bash
 ./scripts/lab-fo.sh FO-001
+./scripts/lab-weather.sh
 ```
+
+`WM_W` lee `weather-office/weather.txt`, que se queda en ese PC y no se sube. La primera
+vez, el script lo crea a partir de `wm-weather/weather.example.txt`; hay que escribir en él
+la API key de OpenWeather y el token de `API_Central`. Las ciudades se cambian desde el
+menú de `WM_W` o editando el fichero, sin reiniciar nada.
+
+Los scripts pasan la IP del PC a las estaciones y a los operarios, para la auditoría de
+Central.
 
 Se pueden lanzar tantas estaciones y operarios como se necesite, en el mismo PC o en
 varios, cambiando el identificador. Para parar una aplicación, o simular que se cae, pulsa
