@@ -95,10 +95,12 @@ class SocketCentralConnectionTest {
         connectAccepted();
         FrameChannel central = centralSide.get(2, TimeUnit.SECONDS);
 
-        central.send(MessageCipher.encrypt("STATE#WS-01#OUT_OF_SERVICE", STATION_KEY));
+        central.send(MessageCipher.encrypt("STATE#WS-01#AVAILABLE", STATION_KEY));
+        central.send(MessageCipher.encrypt("STATE#WS-01#OUT_OF_SERVICE#WEATHER", STATION_KEY));
         central.send(MessageCipher.encrypt("KEY_REVOKED", STATION_KEY));
 
-        assertThat(events.received.poll(2, TimeUnit.SECONDS)).isEqualTo("state OUT_OF_SERVICE");
+        assertThat(events.received.poll(2, TimeUnit.SECONDS)).isEqualTo("state AVAILABLE");
+        assertThat(events.received.poll(2, TimeUnit.SECONDS)).isEqualTo("state OUT_OF_SERVICE WEATHER");
         assertThat(events.received.poll(2, TimeUnit.SECONDS)).isEqualTo("key revoked");
     }
 
@@ -157,8 +159,8 @@ class SocketCentralConnectionTest {
         final BlockingQueue<String> received = new LinkedBlockingQueue<>();
 
         @Override
-        public void stateChanged(String state) {
-            received.add("state " + state);
+        public void stateChanged(String state, String reason) {
+            received.add(reason == null ? "state " + state : "state " + state + " " + reason);
         }
 
         @Override

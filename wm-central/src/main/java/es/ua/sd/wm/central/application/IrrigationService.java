@@ -175,6 +175,11 @@ public class IrrigationService {
         }
     }
 
+    /** Los riegos en marcha ahora mismo (para API_Central). */
+    public synchronized List<OngoingIrrigation> ongoingIrrigations() {
+        return List.copyOf(ongoingByStation.values());
+    }
+
     /** El Engine cerró la válvula: se libera la estación, se guarda el riego y se avisa al operario. */
     public synchronized void irrigationEnded(IrrigationEnded ended) {
         OngoingIrrigation irrigation = findOngoing(ended.stationId(), ended.requestId());

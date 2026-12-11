@@ -35,7 +35,7 @@ class FakeCentral implements CentralConnection {
         }
         open = true;
         healthOnThisConnection = 0;
-        return new AuthOk("AVAILABLE", STATION_KEY);
+        return new AuthOk("AVAILABLE", null, STATION_KEY);
     }
 
     @Override

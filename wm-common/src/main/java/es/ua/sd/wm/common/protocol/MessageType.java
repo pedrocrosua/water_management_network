@@ -22,11 +22,14 @@ public enum MessageType {
     LEAK_CLEARED,
 
     // WM_Central -> WM_WS_M
-    /** AUTH_OK#stationId#state#clave: aceptada; la clave de la estación va cifrada con su authKey. */
+    /**
+     * AUTH_OK#stationId#state#clave[#motivo]: aceptada; la clave de la estación va cifrada con su
+     * authKey. Si está fuera de servicio, el motivo: BLOCKED, KEY_REVOKED o WEATHER.
+     */
     AUTH_OK,
     /** AUTH_KO#reason: autenticación rechazada. */
     AUTH_KO,
-    /** STATE#stationId#state: la estación ha cambiado de estado. */
+    /** STATE#stationId#state[#motivo]: la estación ha cambiado de estado (motivo como en AUTH_OK). */
     STATE,
     /**
      * KEY_REVOKED: WM_Central ha revocado la clave de la estación, que tiene que volver a

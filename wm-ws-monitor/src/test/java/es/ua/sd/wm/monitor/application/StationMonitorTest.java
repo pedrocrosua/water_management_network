@@ -42,9 +42,16 @@ class StationMonitorTest {
 
     @Test
     void stateIsShownWithTheSameColourAndTextAsThePanel() {
-        assertThat(StationMonitor.stateText("OUT_OF_SERVICE")).isEqualTo("NARANJA - Fuera de Servicio");
-        assertThat(StationMonitor.stateText("AVAILABLE")).isEqualTo("VERDE - Disponible");
-        assertThat(StationMonitor.stateText("SOMETHING_NEW")).isEqualTo("SOMETHING_NEW");
+        assertThat(StationMonitor.stateText("OUT_OF_SERVICE", null)).isEqualTo("NARANJA - Fuera de Servicio");
+        assertThat(StationMonitor.stateText("AVAILABLE", null)).isEqualTo("VERDE - Disponible");
+        assertThat(StationMonitor.stateText("SOMETHING_NEW", null)).isEqualTo("SOMETHING_NEW");
+    }
+
+    @Test
+    void theReasonOfTheOrangeIsShownSoTheWeatherStopIsVisibleInTheStation() {
+        assertThat(StationMonitor.stateText("OUT_OF_SERVICE", "WEATHER"))
+                .isEqualTo("NARANJA - Fuera de Servicio (alerta meteorológica: no se riega hasta que mejore el tiempo)");
+        assertThat(StationMonitor.stateText("OUT_OF_SERVICE", "BLOCKED")).isEqualTo("NARANJA - Fuera de Servicio (bloqueada)");
     }
 
     @Test

@@ -6,7 +6,6 @@ import static org.awaitility.Awaitility.await;
 import es.ua.sd.wm.central.application.port.out.IrrigationProgressPublisher;
 import es.ua.sd.wm.central.application.port.out.IrrigationRepository;
 import es.ua.sd.wm.central.application.port.out.OperatorNotifier;
-import es.ua.sd.wm.central.application.port.out.OperatorRepository;
 import es.ua.sd.wm.central.application.port.out.StationCommandSender;
 import es.ua.sd.wm.central.application.port.out.StationRepository;
 import es.ua.sd.wm.central.domain.AuditAction;
@@ -27,10 +26,7 @@ import es.ua.sd.wm.common.model.IrrigationSource;
 import es.ua.sd.wm.common.model.StationState;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +35,7 @@ import org.junit.jupiter.api.Test;
 /** El flujo de una petición de riego, con dobles en memoria en lugar de Kafka y SQLite. */
 class IrrigationServiceTest {
 
-    private final Map<String, Operator> operators = new HashMap<>();
+    private final InMemoryOperators operators = new InMemoryOperators();
     private final List<StationCommand> sentCommands = new CopyOnWriteArrayList<>();
     private final List<OperatorNotification> notifications = new CopyOnWriteArrayList<>();
     private final List<Telemetry> shownOnPanel = new CopyOnWriteArrayList<>();
@@ -54,18 +50,17 @@ class IrrigationServiceTest {
         registry = new StationRegistry(new InMemoryStations(), List.of());
         registry.register("WS-01", "Canalejas");
         registry.connect("WS-01");
-        operators.put("FO-001", new Operator("FO-001", "Ana", true));
+        operators.add(new Operator("FO-001", "Ana", true));
         service = newService();
     }
 
     /** Un servicio con los dobles de este test; crear otro sirve para simular un reinicio. */
     private IrrigationService newService() {
-        OperatorRepository operatorRepository = id -> Optional.ofNullable(operators.get(id));
         StationCommandSender commandSender = sentCommands::add;
         OperatorNotifier notifier = notifications::add;
         IrrigationProgressPublisher panel = shownOnPanel::add;
         IrrigationRepository irrigationRepository = savedIrrigations::add;
-        return new IrrigationService(registry, operatorRepository, commandSender, notifier,
+        return new IrrigationService(registry, operators, commandSender, notifier,
                 List.of(panel), irrigationRepository, ongoing, new AuditLog(audit), Duration.ofMillis(300));
     }
 
@@ -123,7 +118,7 @@ class IrrigationServiceTest {
 
     @Test
     void inactiveOperatorIsDenied() {
-        operators.put("FO-002", new Operator("FO-002", "Luis", false));
+        operators.add(new Operator("FO-002", "Luis", false));
 
         service.request(request("R1", "FO-002", "WS-01"));
 

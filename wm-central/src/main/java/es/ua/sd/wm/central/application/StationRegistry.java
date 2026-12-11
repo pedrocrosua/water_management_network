@@ -102,6 +102,16 @@ public class StationRegistry {
         changeExisting(stationId, Station::revoked);
     }
 
+    /** WM_W avisa de helada o lluvia: naranja en cuanto deje de regar. */
+    public void startWeatherAlert(String stationId) {
+        changeExisting(stationId, Station::weatherAlertStarted);
+    }
+
+    /** WM_W avisa de que el tiempo vuelve a ser bueno. */
+    public void cancelWeatherAlert(String stationId) {
+        changeExisting(stationId, Station::weatherAlertCancelled);
+    }
+
     /** WM_Central vuelve a activar la estación. */
     public void activate(String stationId) {
         changeExisting(stationId, Station::activated);

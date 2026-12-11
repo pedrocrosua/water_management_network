@@ -15,6 +15,7 @@ import es.ua.sd.wm.common.security.MessageCipher;
 import es.ua.sd.wm.common.validation.Validator;
 import java.io.IOException;
 import java.net.Socket;
+import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -75,8 +76,22 @@ final class MonitorSession {
 
     void sendState(Station station) {
         if (authenticated) {
-            replyEncrypted(SocketMessage.of(MessageType.STATE, station.id(), station.state().name()));
+            replyEncrypted(withReason(station, MessageType.STATE, station.id(), station.state().name()));
         }
+    }
+
+    /**
+     * El mensaje con el motivo del naranja al final (BLOCKED, KEY_REVOKED o WEATHER), si lo hay:
+     * así el Monitor puede mostrar, por ejemplo, que no riega por una alerta del clima.
+     */
+    private static SocketMessage withReason(Station station, MessageType type, String... fields) {
+        String reason = station.outOfServiceReason();
+        if (reason == null) {
+            return SocketMessage.of(type, fields);
+        }
+        String[] withReason = Arrays.copyOf(fields, fields.length + 1);
+        withReason[fields.length] = reason;
+        return SocketMessage.of(type, withReason);
     }
 
     /**
@@ -173,7 +188,7 @@ final class MonitorSession {
         }
         Station station = irrigations.monitorConnected(stationId);
         // AUTH_OK va en claro (la estación aún no tiene su clave); la clave viaja cifrada con la authKey.
-        replyInClear(SocketMessage.of(MessageType.AUTH_OK, station.id(), station.state().name(),
+        replyInClear(withReason(station, MessageType.AUTH_OK, station.id(), station.state().name(),
                 result.encryptedStationKey()));
         // Después de AUTH_OK: así se descarta el STATE que publica connect(), y el Monitor
         // recibe primero AUTH_OK y una sola vez.

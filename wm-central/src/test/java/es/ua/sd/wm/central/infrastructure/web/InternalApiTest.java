@@ -16,7 +16,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Arranca el WM_Central real y prueba su API interna por HTTP, como lo hará WM_Registry. */
+/** Arranca el WM_Central real y prueba su API interna por HTTP, como lo harán WM_Registry y API_Central. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "internal.token=test-token")
 @EmbeddedKafka(bootstrapServersProperty = "spring.kafka.bootstrap-servers")
@@ -58,6 +58,36 @@ class InternalApiTest {
         assertThat(send(delete("/internal/registrations/WS-07", MessageCipher.newKey())).statusCode()).isEqualTo(403);
         assertThat(send(delete("/internal/registrations/WS-07", authKey)).statusCode()).isEqualTo(204);
         assertThat(send(withToken(get("/internal/registrations/WS-07")).build()).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void weatherAlertsReadingsAndStatusForApiCentral() throws Exception {
+        String authKey = MessageCipher.newKey();
+        String registration = "{\"location\":\"Parque El Palmeral\",\"authKey\":\"" + authKey + "\"}";
+        assertThat(send(put("/internal/registrations/WS-08", registration)).statusCode()).isEqualTo(201);
+
+        assertThat(send(put("/internal/alerts/WS-08", "{\"reason\":\"helada en Teruel,ES\"}")).statusCode())
+                .isEqualTo(204);
+        assertThat(send(put("/internal/alerts/WS-99", "{\"reason\":\"lluvia\"}")).statusCode()).isEqualTo(404);
+        String reading = "{\"stationId\":\"WS-08\",\"city\":\"Teruel,ES\",\"temperature\":-3.5,"
+                + "\"condition\":\"Clear\",\"alert\":true,\"message\":\"-3.5 ºC\",\"readAt\":\"2026-12-11T10:00:00Z\"}";
+        assertThat(send(put("/internal/weather/WS-08", reading)).statusCode()).isEqualTo(204);
+        assertThat(send(put("/internal/weather/WS-01", reading)).statusCode()).isEqualTo(400);
+
+        HttpResponse<String> stations = send(withToken(get("/internal/stations")).build());
+        assertThat(stations.statusCode()).isEqualTo(200);
+        assertThat(stations.body()).contains("\"id\":\"WS-08\"", "\"registered\":true", "\"weatherAlert\":true")
+                .doesNotContain(authKey);
+        assertThat(send(withToken(get("/internal/weather")).build()).body()).contains("Teruel,ES");
+        assertThat(send(withToken(get("/internal/events")).build()).body()).contains("WEATHER_ALERT");
+        assertThat(send(withToken(get("/internal/operators")).build()).statusCode()).isEqualTo(200);
+        assertThat(send(withToken(get("/internal/irrigations")).build()).body()).isEqualTo("[]");
+
+        HttpRequest cancel = withToken(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                + "/internal/alerts/WS-08"))).DELETE().build();
+        assertThat(send(cancel).statusCode()).isEqualTo(204);
+        assertThat(send(withToken(get("/internal/stations")).build()).body()).contains("\"weatherAlert\":false");
+        assertThat(send(get("/internal/stations").build()).statusCode()).isEqualTo(401);
     }
 
     private HttpRequest.Builder get(String path) {

@@ -65,7 +65,7 @@ public class SocketCentralConnection implements CentralConnection {
         if (answer.type() == MessageType.AUTH_KO) {
             throw new AuthenticationRejectedException(answer.field(0));
         }
-        return new AuthOk(answer.field(1), stationKey);
+        return new AuthOk(answer.field(1), answer.fieldOrNull(3), stationKey);
     }
 
     @Override
@@ -141,7 +141,7 @@ public class SocketCentralConnection implements CentralConnection {
         }
         SocketMessage message = SocketMessage.parse(MessageCipher.decrypt(text, key));
         switch (message.type()) {
-            case STATE -> events.stateChanged(message.field(1));
+            case STATE -> events.stateChanged(message.field(1), message.fieldOrNull(2));
             case KEY_REVOKED -> events.keyRevoked();
             default -> throw new IllegalArgumentException("Unexpected message from WM_Central: " + message.type());
         }

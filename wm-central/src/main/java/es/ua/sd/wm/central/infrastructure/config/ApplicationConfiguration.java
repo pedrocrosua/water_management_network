@@ -6,6 +6,7 @@ import es.ua.sd.wm.central.application.IrrigationService;
 import es.ua.sd.wm.central.application.StationAuthenticator;
 import es.ua.sd.wm.central.application.StationRegistrations;
 import es.ua.sd.wm.central.application.StationRegistry;
+import es.ua.sd.wm.central.application.WeatherAlerts;
 import es.ua.sd.wm.central.application.port.out.AuditRepository;
 import es.ua.sd.wm.central.application.port.out.CredentialRepository;
 import es.ua.sd.wm.central.application.port.out.StationConnections;
@@ -69,6 +70,11 @@ class ApplicationConfiguration {
     StationAuthenticator stationAuthenticator(CredentialRepository credentials, StationKeyRepository keys,
                                               StationConnections connections, AuditLog audit) {
         return new StationAuthenticator(credentials, keys, connections, audit, Clock.systemUTC());
+    }
+
+    @Bean
+    WeatherAlerts weatherAlerts(StationRegistry registry, AuditLog audit) {
+        return new WeatherAlerts(registry, audit);
     }
 
     @Bean

@@ -51,6 +51,11 @@ public record SocketMessage(MessageType type, List<String> fields) {
         return fields.get(index);
     }
 
+    /** El campo de esa posición, o null si el mensaje no lo trae (para los campos opcionales). */
+    public String fieldOrNull(int index) {
+        return index >= 0 && index < fields.size() ? fields.get(index) : null;
+    }
+
     /** El texto que viaja dentro de la trama. */
     public String format() {
         if (fields.isEmpty()) {

@@ -46,6 +46,7 @@ public class StationMonitor implements EngineEvents, CentralEvents {
     private boolean connectionWanted;
     // Lo último que se sabe, para la opción "estado" del menú.
     private volatile String lastState = "DISCONNECTED";
+    private volatile String lastReason;
     private volatile String keyFingerprint;
 
     public StationMonitor(StationIdentity station, CentralConnection central, CredentialStore credentials,
@@ -115,7 +116,7 @@ public class StationMonitor implements EngineEvents, CentralEvents {
     /** Opción "estado" del menú. */
     public synchronized String status() {
         String registered = credentials.loadAuthKey().isPresent() ? "yes" : "no";
-        String centralText = central.isOpen() ? "connected, " + stateText(lastState) : "not connected";
+        String centralText = central.isOpen() ? "connected, " + stateText(lastState, lastReason) : "not connected";
         String key = keyFingerprint == null ? "none" : "fingerprint " + keyFingerprint;
         return "Station " + station.id() + " (" + station.location() + ")\n"
                 + "  Registered in WM_Registry: " + registered + "\n"
@@ -125,9 +126,10 @@ public class StationMonitor implements EngineEvents, CentralEvents {
     }
 
     @Override
-    public void stateChanged(String state) {
+    public void stateChanged(String state, String reason) {
         lastState = state;
-        log.info(">>> Station {} is now {}: {}", station.id(), state, stateText(state));
+        lastReason = reason;
+        log.info(">>> Station {} is now {}: {}", station.id(), state, stateText(state, reason));
     }
 
     /** WM_Central ha revocado la clave: no se vuelve a conectar solo y el Engine la olvida. */
@@ -171,7 +173,7 @@ public class StationMonitor implements EngineEvents, CentralEvents {
         keyFingerprint = MessageCipher.fingerprint(welcome.stationKey());
         engine.sendKey(welcome.stationKey()); // el Engine la necesita para cifrar sus mensajes
         log.info(">>> Station {} authenticated in WM_Central (key fingerprint {})", station.id(), keyFingerprint);
-        stateChanged(welcome.state());
+        stateChanged(welcome.state(), welcome.reason());
         reportLeakAgainIfStillLeaking();
         while (running && central.isOpen()) {
             central.sendHealth();
@@ -222,15 +224,24 @@ public class StationMonitor implements EngineEvents, CentralEvents {
         }
     }
 
-    /** El color y el texto que muestra el panel de WM_Central para cada estado. */
-    static String stateText(String state) {
-        return switch (state) {
+    /** El color y el texto que muestra el panel de WM_Central para cada estado, con el motivo del naranja. */
+    static String stateText(String state, String reason) {
+        String text = switch (state) {
             case "AVAILABLE" -> "VERDE - Disponible";
             case "IRRIGATING" -> "VERDE - Regando";
             case "LEAK" -> "ROJO - Fuga";
             case "OUT_OF_SERVICE" -> "NARANJA - Fuera de Servicio";
             case "DISCONNECTED" -> "GRIS - Desconectada";
             default -> state; // un estado nuevo se muestra tal cual
+        };
+        if (reason == null) {
+            return text;
+        }
+        return switch (reason) {
+            case "WEATHER" -> text + " (alerta meteorológica: no se riega hasta que mejore el tiempo)";
+            case "BLOCKED" -> text + " (bloqueada)";
+            case "KEY_REVOKED" -> text + " (clave revocada)";
+            default -> text + " (" + reason + ")";
         };
     }
 

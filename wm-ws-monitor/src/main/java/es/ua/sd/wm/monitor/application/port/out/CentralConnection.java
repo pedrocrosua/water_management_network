@@ -32,7 +32,7 @@ public interface CentralConnection extends AutoCloseable {
     void close();
 
     /** Lo que responde WM_Central al aceptar la estación: su estado y su clave de cifrado. */
-    record AuthOk(String state, String stationKey) {
+    record AuthOk(String state, String reason, String stationKey) {
     }
 
     /** WM_Central respondió AUTH_KO: reintentar con los mismos datos no sirve. */

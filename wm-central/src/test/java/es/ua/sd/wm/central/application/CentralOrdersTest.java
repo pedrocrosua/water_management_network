@@ -18,7 +18,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +42,7 @@ class CentralOrdersTest {
         registry.register("WS-02", "Abril");
         registry.connect("WS-02");
         // Las órdenes de Central no llevan operario: no hace falta ni buscarlo ni avisarle.
-        irrigations = new IrrigationService(registry, id -> Optional.empty(), sentCommands::add,
+        irrigations = new IrrigationService(registry, new InMemoryOperators(), sentCommands::add,
                 notification -> { }, List.of(), savedIrrigations::add, new InMemoryOngoingIrrigations(),
                 new AuditLog(new InMemoryAudit()), Duration.ofSeconds(5));
         StationAuthenticator authenticator = new StationAuthenticator(new InMemoryCredentials(), keys, connections,

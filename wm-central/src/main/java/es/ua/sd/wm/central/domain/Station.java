@@ -12,8 +12,11 @@ import es.ua.sd.wm.common.validation.Validator;
  * @param outOfService true si WM_Central la bloqueó; se conserva al reiniciar
  * @param keyRevoked   true si WM_Central revocó su clave y su Monitor aún no se ha vuelto a
  *                     autenticar; no se guarda en la base de datos
+ * @param weatherAlert true si WM_W avisa de helada o lluvia en su ciudad; no se guarda en la base
+ *                     de datos, porque WM_W lo repite cada 4 s
  */
-public record Station(String id, String location, StationState state, boolean outOfService, boolean keyRevoked) {
+public record Station(String id, String location, StationState state, boolean outOfService, boolean keyRevoked,
+                      boolean weatherAlert) {
 
     public Station {
         Validator.requireNonEmpty(id, "Station id");
@@ -21,9 +24,9 @@ public record Station(String id, String location, StationState state, boolean ou
         Validator.requireNonNull(state, "State");
     }
 
-    /** Una estación con su clave en vigor, que es lo normal (y lo que se lee de la base de datos). */
+    /** Una estación con su clave en vigor y sin alerta del clima: lo normal, y lo que se lee de la base de datos. */
     public Station(String id, String location, StationState state, boolean outOfService) {
-        this(id, location, state, outOfService, false);
+        this(id, location, state, outOfService, false, false);
     }
 
     /** Una estación que WM_Central no había visto nunca. Está desconectada hasta que conecte su Monitor. */
@@ -33,7 +36,7 @@ public record Station(String id, String location, StationState state, boolean ou
 
     /** Su Monitor se ha autenticado: acaba de recibir una clave en vigor, así que ya no está revocada. */
     public Station connected() {
-        return new Station(id, location, state, outOfService, false).ready();
+        return new Station(id, location, state, outOfService, false, weatherAlert).ready();
     }
 
     /** Su Monitor ya no está: WM_Central no puede saber su estado real. */
@@ -70,12 +73,12 @@ public record Station(String id, String location, StationState state, boolean ou
         if (state == StationState.AVAILABLE || state == StationState.IRRIGATING) {
             newState = StationState.OUT_OF_SERVICE;
         }
-        return new Station(id, location, newState, true, keyRevoked);
+        return new Station(id, location, newState, true, keyRevoked, weatherAlert);
     }
 
-    /** WM_Central la vuelve a activar: verde otra vez si estaba fuera de servicio y no le falta la clave. */
+    /** WM_Central la vuelve a activar: verde otra vez si estaba fuera de servicio, salvo que le falte la clave o haga mal tiempo. */
     public Station activated() {
-        Station active = new Station(id, location, state, false, keyRevoked);
+        Station active = new Station(id, location, state, false, keyRevoked, weatherAlert);
         return state == StationState.OUT_OF_SERVICE ? active.ready() : active;
     }
 
@@ -85,22 +88,54 @@ public record Station(String id, String location, StationState state, boolean ou
      */
     public Station revoked() {
         StationState newState = state == StationState.DISCONNECTED ? state : StationState.OUT_OF_SERVICE;
-        return new Station(id, location, newState, outOfService, true);
+        return new Station(id, location, newState, outOfService, true, weatherAlert);
+    }
+
+    /**
+     * WM_W avisa de helada o lluvia en su ciudad. Si está disponible, pasa a naranja. Si está
+     * regando, el riego termina con normalidad y después pasa a naranja (lo decide ready()).
+     */
+    public Station weatherAlertStarted() {
+        Station alerted = new Station(id, location, state, outOfService, keyRevoked, true);
+        return state == StationState.AVAILABLE ? alerted.ready() : alerted;
+    }
+
+    /** El tiempo vuelve a ser bueno: verde otra vez, salvo que esté bloqueada o sin clave. */
+    public Station weatherAlertCancelled() {
+        Station calm = new Station(id, location, state, outOfService, keyRevoked, false);
+        return state == StationState.OUT_OF_SERVICE ? calm.ready() : calm;
+    }
+
+    /**
+     * Por qué está fuera de servicio, para el Monitor: KEY_REVOKED, BLOCKED o WEATHER (si hay varios
+     * motivos, el primero, en el mismo orden que el panel). Null si no está fuera de servicio.
+     */
+    public String outOfServiceReason() {
+        if (state != StationState.OUT_OF_SERVICE) {
+            return null;
+        }
+        if (keyRevoked) {
+            return "KEY_REVOKED";
+        }
+        if (outOfService) {
+            return "BLOCKED";
+        }
+        return weatherAlert ? "WEATHER" : null;
     }
 
     /** La estación ha enviado dónde está instalada. */
     public Station locatedAt(String newLocation) {
-        return new Station(id, newLocation, state, outOfService, keyRevoked);
+        return new Station(id, newLocation, state, outOfService, keyRevoked, weatherAlert);
     }
 
-    /** Lista para regar: disponible, o fuera de servicio si está bloqueada o sin clave. */
+    /** Lista para regar: disponible, o fuera de servicio si está bloqueada, sin clave o con alerta del clima. */
     private Station ready() {
-        boolean stopped = outOfService || keyRevoked;
+        boolean stopped = outOfService || keyRevoked || weatherAlert;
         return withState(stopped ? StationState.OUT_OF_SERVICE : StationState.AVAILABLE);
     }
 
     /** La misma estación con otro estado. Los records no se modifican: se crea uno nuevo. */
     private Station withState(StationState newState) {
-        return new Station(id, location, newState, outOfService, keyRevoked);
+        return new Station(id, location, newState, outOfService, keyRevoked, weatherAlert);
     }
 }

@@ -44,6 +44,8 @@ function stateLabel(station) {
         label += ' (clave revocada)';
     } else if (station.state === 'OUT_OF_SERVICE' && station.outOfService) {
         label += ' (bloqueada)';
+    } else if (station.state === 'OUT_OF_SERVICE' && station.weatherAlert) {
+        label += ' (alerta meteorológica)';
     }
     return label;
 }

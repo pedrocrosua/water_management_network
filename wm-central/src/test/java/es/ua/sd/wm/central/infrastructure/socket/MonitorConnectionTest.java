@@ -21,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.kafka.test.context.EmbeddedKafka;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -30,6 +31,9 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @EmbeddedKafka(bootstrapServersProperty = "spring.kafka.bootstrap-servers")
+// Se cierra Central al acabar: si no, sus hilos pueden seguir escribiendo en la base de datos
+// temporal mientras JUnit la borra, y el borrado falla de vez en cuando.
+@DirtiesContext
 class MonitorConnectionTest {
 
     @TempDir
@@ -191,7 +195,7 @@ class MonitorConnectionTest {
 
             orders.revokeKey("WS-70");
 
-            assertThat(monitor.nextDecrypted()).isEqualTo("STATE#WS-70#OUT_OF_SERVICE");
+            assertThat(monitor.nextDecrypted()).isEqualTo("STATE#WS-70#OUT_OF_SERVICE#KEY_REVOKED");
             assertThat(monitor.nextDecrypted()).isEqualTo("KEY_REVOKED");
             await().atMost(Duration.ofSeconds(2)).until(monitor::isClosed);
         }
