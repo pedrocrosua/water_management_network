@@ -2,6 +2,7 @@ package es.ua.sd.wm.engine.infrastructure.config;
 
 import es.ua.sd.wm.engine.application.IrrigationController;
 import es.ua.sd.wm.engine.application.ManualIrrigation;
+import es.ua.sd.wm.engine.application.EncryptionKey;
 import es.ua.sd.wm.engine.application.MonitorLink;
 import es.ua.sd.wm.engine.domain.LeakSensor;
 import es.ua.sd.wm.engine.domain.Valve;
@@ -35,6 +36,12 @@ class EngineConfiguration {
     private static final Duration RETRY_DELAY = Duration.ofSeconds(3);
     // Cada cuánto se comprueba si la conexión con el Monitor sigue abierta.
     private static final Duration CONNECTION_CHECK_INTERVAL = Duration.ofMillis(500);
+
+    /** La clave de cifrado de la estación: la llena el Monitor y la usan los mensajes de Kafka. */
+    @Bean
+    EncryptionKey encryptionKey() {
+        return new EncryptionKey();
+    }
 
     @Bean
     LeakSensor leakSensor() {
@@ -84,9 +91,9 @@ class EngineConfiguration {
     MonitorLink monitorLink(@Value("${monitor.host}") String monitorHost,
                             @Value("${monitor.port}") int monitorPort,
                             LeakSensor sensor, StationCommandListener commandListener,
-                            ManualIrrigation manual, IrrigationController irrigations) {
+                            ManualIrrigation manual, IrrigationController irrigations, EncryptionKey key) {
         return new MonitorLink(
-                new SocketMonitorConnection(monitorHost, monitorPort, sensor),
+                new SocketMonitorConnection(monitorHost, monitorPort, sensor, key, irrigations::keyRevoked),
                 station -> {
                     commandListener.listenFor(station.id());
                     manual.stationIdentified(station.id());

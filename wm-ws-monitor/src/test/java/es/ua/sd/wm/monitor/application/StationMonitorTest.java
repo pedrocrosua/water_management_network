@@ -3,15 +3,12 @@ package es.ua.sd.wm.monitor.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import es.ua.sd.wm.monitor.application.port.out.CentralConnection;
+import es.ua.sd.wm.common.security.MessageCipher;
 import es.ua.sd.wm.monitor.domain.StationIdentity;
-import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -21,10 +18,19 @@ class StationMonitorTest {
 
     private static final Duration SHORT = Duration.ofMillis(20);
 
+    private static final String AUTH_KEY = MessageCipher.newKey();
+
     private final FakeCentral central = new FakeCentral();
-    private final StationMonitor monitor =
-            new StationMonitor(new StationIdentity("WS-01", "Park"), central, SHORT, SHORT);
+    private final InMemoryCredentials credentials = new InMemoryCredentials();
+    private final RecordingEngine engine = new RecordingEngine();
+    private final StationMonitor monitor = new StationMonitor(new StationIdentity("WS-01", "Park"), central,
+            credentials, engine, SHORT, SHORT);
     private Thread running;
+
+    @BeforeEach
+    void stationIsRegistered() {
+        credentials.authKey = AUTH_KEY;
+    }
 
     @AfterEach
     void stopMonitor() throws InterruptedException {
@@ -42,11 +48,53 @@ class StationMonitorTest {
     }
 
     @Test
-    void authenticatesAndThenReportsHealthRegularly() {
+    void authenticatesWithItsAuthKeyAndThenReportsHealthRegularly() {
         startMonitor();
 
         await().atMost(Duration.ofSeconds(2)).until(() -> central.healthMessages.get() >= 3);
         assertThat(central.connections.get()).isEqualTo(1);
+        assertThat(central.lastAuthKey).isEqualTo(AUTH_KEY);
+    }
+
+    @Test
+    void theKeyGivenByCentralIsPassedToTheEngine() {
+        startMonitorAndWaitUntilConnected();
+
+        assertThat(engine.keys).containsExactly(FakeCentral.STATION_KEY);
+        assertThat(monitor.status())
+                .contains("Registered in WM_Registry: yes")
+                .contains("WM_Central: connected, VERDE - Disponible")
+                .contains("fingerprint " + MessageCipher.fingerprint(FakeCentral.STATION_KEY));
+    }
+
+    @Test
+    void anUnregisteredStationWaitsUntilItSignsUpAndChoosesToAuthenticate() throws InterruptedException {
+        credentials.authKey = null;
+        startMonitor();
+        Thread.sleep(200);
+        assertThat(central.connections.get()).isZero();
+        assertThat(monitor.authenticate()).contains("not registered");
+
+        credentials.authKey = AUTH_KEY; // la opción 1 la ha dado de alta
+        assertThat(monitor.authenticate()).isEqualTo("Authenticating in WM_Central...");
+
+        await().atMost(Duration.ofSeconds(2)).until(() -> central.healthMessages.get() >= 1);
+    }
+
+    @Test
+    void revokedKeyStopsTheConnectionUntilAskedAgainAndTheEngineForgetsTheKey() throws InterruptedException {
+        startMonitorAndWaitUntilConnected();
+
+        monitor.keyRevoked(); // KEY_REVOKED, y después WM_Central cierra la conexión
+        central.close();
+        Thread.sleep(200);
+
+        assertThat(engine.revocations.get()).isEqualTo(1);
+        assertThat(central.connections.get()).isEqualTo(1); // no se vuelve a conectar sola
+        assertThat(running.isAlive()).isTrue();
+
+        monitor.authenticate();
+        await().atMost(Duration.ofSeconds(2)).until(() -> central.connections.get() == 2);
     }
 
     @Test
@@ -69,14 +117,18 @@ class StationMonitorTest {
     }
 
     @Test
-    void givesUpWhenCentralRejectsTheStation() throws InterruptedException {
+    void stopsTryingWhenCentralRejectsTheStationUntilAskedAgain() throws InterruptedException {
         central.rejectStation = true;
 
         startMonitor();
-        running.join(2000);
+        Thread.sleep(200);
 
-        assertThat(running.isAlive()).isFalse();
         assertThat(central.connections.get()).isEqualTo(1);
+        assertThat(running.isAlive()).isTrue(); // espera a que alguien elija "autenticarse"
+
+        central.rejectStation = false;
+        monitor.authenticate();
+        await().atMost(Duration.ofSeconds(2)).until(() -> central.healthMessages.get() >= 1);
     }
 
     @Test
@@ -139,59 +191,5 @@ class StationMonitorTest {
                 Thread.currentThread().interrupt();
             }
         });
-    }
-
-    private static final class FakeCentral implements CentralConnection {
-
-        final AtomicInteger connections = new AtomicInteger();
-        final AtomicInteger healthMessages = new AtomicInteger();
-        final List<String> reports = new CopyOnWriteArrayList<>();
-        volatile int failedAttemptsBeforeAnswering;
-        volatile int closeAfterHealthMessages = Integer.MAX_VALUE;
-        volatile boolean rejectStation;
-        private volatile boolean open;
-        private int healthOnThisConnection;
-
-        @Override
-        public String connect(StationIdentity station, Consumer<String> stateListener) throws IOException {
-            int attempt = connections.incrementAndGet();
-            if (rejectStation) {
-                throw new AuthenticationRejectedException("Invalid AUTH message");
-            }
-            if (attempt <= failedAttemptsBeforeAnswering) {
-                throw new IOException("Connection refused");
-            }
-            open = true;
-            healthOnThisConnection = 0;
-            return "AVAILABLE";
-        }
-
-        @Override
-        public void sendHealth() {
-            healthMessages.incrementAndGet();
-            if (++healthOnThisConnection >= closeAfterHealthMessages) {
-                open = false;
-            }
-        }
-
-        @Override
-        public void reportLeak() {
-            reports.add("LEAK");
-        }
-
-        @Override
-        public void reportLeakCleared() {
-            reports.add("LEAK_CLEARED");
-        }
-
-        @Override
-        public boolean isOpen() {
-            return open;
-        }
-
-        @Override
-        public void close() {
-            open = false;
-        }
     }
 }

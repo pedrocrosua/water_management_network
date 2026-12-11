@@ -1,6 +1,7 @@
 package es.ua.sd.wm.monitor.infrastructure.engine;
 
 import es.ua.sd.wm.monitor.application.port.in.EngineEvents;
+import es.ua.sd.wm.monitor.application.port.out.EngineLink;
 import es.ua.sd.wm.monitor.domain.StationIdentity;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -12,28 +13,31 @@ import org.slf4j.LoggerFactory;
 /**
  * Espera a que se conecte el WM_WS_E de la estación. Una estación tiene un solo Engine: si uno
  * nuevo dice HELLO, sustituye a la conexión anterior (por ejemplo, tras reiniciar el Engine).
+ * También le pasa al Engine la clave de cifrado de la estación (mensajes KEY y KEY_REVOKED).
  */
-public class EngineSocketServer {
+public class EngineSocketServer implements EngineLink {
 
     private static final Logger log = LoggerFactory.getLogger(EngineSocketServer.class);
 
     private final int port;
     private final StationIdentity station;
-    private final EngineEvents events;
     private final Duration pingInterval;
-
+    private EngineEvents events;
     private ServerSocket serverSocket;
     private EngineSession currentEngine;
     private volatile boolean running;
+    // La clave de la estación, para dársela también a un Engine que se conecte más tarde.
+    private volatile String stationKey;
 
-    public EngineSocketServer(int port, StationIdentity station, EngineEvents events, Duration pingInterval) {
+    public EngineSocketServer(int port, StationIdentity station, Duration pingInterval) {
         this.port = port;
         this.station = station;
-        this.events = events;
         this.pingInterval = pingInterval;
     }
 
-    public void start() throws IOException {
+    /** Empieza a escuchar al Engine. events recibe sus respuestas y se entera de si se pierde. */
+    public void start(EngineEvents events) throws IOException {
+        this.events = events;
         serverSocket = new ServerSocket(port);
         running = true;
         Thread.ofPlatform().name("engine-accept").start(this::acceptEngines);
@@ -47,6 +51,9 @@ public class EngineSocketServer {
 
     public void stop() {
         running = false;
+        if (serverSocket == null) {
+            return; // nunca llegó a arrancar
+        }
         try {
             serverSocket.close();
         } catch (IOException ignored) {
@@ -56,6 +63,29 @@ public class EngineSocketServer {
         if (engine != null) {
             engine.close();
         }
+    }
+
+    @Override
+    public void sendKey(String key) {
+        stationKey = key;
+        EngineSession engine = currentEngine();
+        if (engine != null) {
+            engine.sendKey(key);
+        }
+    }
+
+    @Override
+    public void revokeKey() {
+        stationKey = null;
+        EngineSession engine = currentEngine();
+        if (engine != null) {
+            engine.revokeKey();
+        }
+    }
+
+    /** La clave que tiene que recibir un Engine nuevo, o null si todavía no hay. */
+    String currentKey() {
+        return stationKey;
     }
 
     /** Lo llama una sesión tras el HELLO. Devuelve la sesión a la que sustituye, si había una. */
@@ -72,6 +102,10 @@ public class EngineSocketServer {
         }
         currentEngine = null;
         return true;
+    }
+
+    private synchronized EngineSession currentEngine() {
+        return currentEngine;
     }
 
     private void acceptEngines() {

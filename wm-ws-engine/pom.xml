@@ -37,7 +37,7 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- Real Kafka broker started inside the tests -->
+        <!-- Broker de Kafka real que arrancan los tests -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-kafka-test</artifactId>
@@ -46,7 +46,7 @@
     </dependencies>
 
     <build>
-        <!-- Mandatory executable name from the assignment -->
+        <!-- Nombre del ejecutable que pide el enunciado -->
         <finalName>WM_WS_E</finalName>
         <plugins>
             <plugin>

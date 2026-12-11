@@ -44,10 +44,13 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
 - Actor: sistema (al arrancar `WM_WS_M` y `WM_WS_E`).
 - Flujo:
   1. El Engine conecta con su Monitor (`HELLO`) y recibe su identidad (`ID`).
-  2. El Monitor se autentica en Central (`AUTH`), que responde `AUTH_OK` con el estado actual.
-  3. La estación aparece en el panel como `AVAILABLE`.
-- Alternativo: si Central pierde la conexión con el Monitor, la estación pasa a `DISCONNECTED`.
-- Código: `MonitorLink`, `StationMonitor`, `MonitorSession`, `StationRegistry.connect`.
+  2. El Monitor se autentica en Central (`AUTH`) con una prueba cifrada con su `authKey`. Central responde `AUTH_OK` con el estado actual y la clave de cifrado de la estación, cifrada con esa `authKey`.
+  3. El Monitor pasa la clave a su Engine (`KEY`). Desde ese momento, los mensajes entre Central y el Monitor van cifrados con AES-256-GCM.
+  4. La estación aparece en el panel como `AVAILABLE`.
+- Alternativos:
+  - Si la estación no está registrada en `WM_Registry`, Central responde `AUTH_KO`.
+  - Si Central pierde la conexión con el Monitor, la estación pasa a `DISCONNECTED`.
+- Código: `MonitorLink`, `StationMonitor`, `MonitorSession`, `StationAuthenticator`, `StationRegistry.connect`.
 
 **CU-02 · Vigilar la salud de una estación**
 - Actor: reloj.

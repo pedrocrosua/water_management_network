@@ -119,6 +119,13 @@ public class IrrigationController {
         }
     }
 
+    /** WM_Central ha revocado la clave: sin ella no se puede regar, así que se cierra la válvula. */
+    public synchronized void keyRevoked() {
+        if (current != null) {
+            end(EndReason.KEY_REVOKED);
+        }
+    }
+
     /** Opción de parar del menú de la estación. Devuelve false si no había nada que parar. */
     public synchronized boolean stopFromStation() {
         if (current == null) {

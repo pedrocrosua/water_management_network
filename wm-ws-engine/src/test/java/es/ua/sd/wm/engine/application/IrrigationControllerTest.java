@@ -143,6 +143,18 @@ class IrrigationControllerTest {
     }
 
     @Test
+    void revokedKeyDuringAnIrrigationClosesTheValve() {
+        controller.execute(start("R1", 60));
+        controller.tick();
+
+        controller.keyRevoked();
+
+        assertThat(valve.isOpen()).isFalse();
+        assertThat(published.getLast()).isEqualTo(
+                new IrrigationEnded("R1", "WS-01", "FO-001", 0.5, 1, EndReason.KEY_REVOKED));
+    }
+
+    @Test
     void startIsRejectedWhileTheMonitorIsLost() {
         controller.monitorLost();
 

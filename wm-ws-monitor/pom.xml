@@ -23,6 +23,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter</artifactId>
         </dependency>
+        <!-- JSON para la API REST de WM_Registry; la versión la fija Spring Boot -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -32,7 +37,7 @@
     </dependencies>
 
     <build>
-        <!-- Mandatory executable name from the assignment -->
+        <!-- Nombre del ejecutable que pide el enunciado -->
         <finalName>WM_WS_M</finalName>
         <plugins>
             <plugin>

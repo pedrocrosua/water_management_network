@@ -16,6 +16,8 @@ build/
 !lab.env
 *.pem
 *.key
+# authKey de cada estación (la guarda el Monitor tras el alta en WM_Registry)
+credentials/
 
 # Bases de datos locales y logs
 *.db

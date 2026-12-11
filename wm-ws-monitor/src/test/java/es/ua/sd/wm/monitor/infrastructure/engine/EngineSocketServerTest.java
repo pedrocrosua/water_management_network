@@ -30,8 +30,8 @@ class EngineSocketServerTest {
 
     @BeforeEach
     void startServer() throws IOException {
-        server = new EngineSocketServer(0, new StationIdentity("WS-01", "Park"), events, PING_INTERVAL);
-        server.start();
+        server = new EngineSocketServer(0, new StationIdentity("WS-01", "Park"), PING_INTERVAL);
+        server.start(events);
     }
 
     @AfterEach
@@ -45,6 +45,31 @@ class EngineSocketServerTest {
             engine.send("HELLO");
 
             assertThat(engine.nextMessage()).isEqualTo("ID#WS-01#Park");
+        }
+    }
+
+    @Test
+    void engineReceivesTheStationKeyAndItsRevocation() throws Exception {
+        try (FakeEngine engine = new FakeEngine("OK")) {
+            engine.send("HELLO");
+            engine.nextMessage(); // ID
+
+            server.sendKey("station-key");
+            assertThat(nextMessageThatIsNotPing(engine)).isEqualTo("KEY#station-key");
+
+            server.revokeKey();
+            assertThat(nextMessageThatIsNotPing(engine)).isEqualTo("KEY_REVOKED");
+        }
+    }
+
+    @Test
+    void engineThatConnectsLaterReceivesTheKeyRightAfterItsIdentity() throws Exception {
+        server.sendKey("station-key");
+        try (FakeEngine engine = new FakeEngine("OK")) {
+            engine.send("HELLO");
+
+            assertThat(engine.nextMessage()).isEqualTo("ID#WS-01#Park");
+            assertThat(engine.nextMessage()).isEqualTo("KEY#station-key");
         }
     }
 
@@ -141,6 +166,14 @@ class EngineSocketServerTest {
     }
 
     /** Hace de WM_WS_E. Con pongStatus responde a cada PING; sin él, se queda callado. */
+    private static String nextMessageThatIsNotPing(FakeEngine engine) throws InterruptedException {
+        String message = engine.nextMessage();
+        while (message != null && message.startsWith("PING#")) {
+            message = engine.nextMessage();
+        }
+        return message;
+    }
+
     private final class FakeEngine implements AutoCloseable {
 
         private final BlockingQueue<String> received = new LinkedBlockingQueue<>();

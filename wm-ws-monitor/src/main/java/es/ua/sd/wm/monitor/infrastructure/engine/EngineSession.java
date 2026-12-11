@@ -59,6 +59,20 @@ final class EngineSession {
         channelReady.join().close();
     }
 
+    /** KEY: la clave de cifrado de la estación, que el Monitor recibe de WM_Central. */
+    void sendKey(String key) {
+        if (introduced) {
+            send(SocketMessage.of(MessageType.KEY, key));
+        }
+    }
+
+    /** KEY_REVOKED: el Engine tiene que olvidar la clave. */
+    void revokeKey() {
+        if (introduced) {
+            send(SocketMessage.of(MessageType.KEY_REVOKED));
+        }
+    }
+
     private void handle(String text) {
         SocketMessage message = SocketMessage.parse(text);
 
@@ -89,6 +103,11 @@ final class EngineSession {
 
         send(SocketMessage.of(MessageType.ID, station.id(), station.location()));
         introduced = true;
+        // Si la estación ya está autenticada, el Engine recibe su clave nada más presentarse.
+        String key = server.currentKey();
+        if (key != null) {
+            send(SocketMessage.of(MessageType.KEY, key));
+        }
         log.info("Engine identified as {}", station.id());
         pinger.scheduleAtFixedRate(this::ping, 0, pingInterval.toMillis(), TimeUnit.MILLISECONDS);
     }

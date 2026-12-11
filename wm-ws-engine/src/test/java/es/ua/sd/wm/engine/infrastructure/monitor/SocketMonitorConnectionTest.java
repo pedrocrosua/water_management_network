@@ -2,16 +2,20 @@ package es.ua.sd.wm.engine.infrastructure.monitor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import es.ua.sd.wm.common.protocol.FrameChannel;
+import es.ua.sd.wm.engine.application.EncryptionKey;
 import es.ua.sd.wm.engine.domain.LeakSensor;
 import es.ua.sd.wm.engine.domain.StationIdentity;
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.time.Duration;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -24,8 +28,11 @@ class SocketMonitorConnectionTest {
     private final BlockingQueue<String> receivedByMonitor = new LinkedBlockingQueue<>();
     private final CompletableFuture<FrameChannel> monitorSide = new CompletableFuture<>();
     private final LeakSensor sensor = new LeakSensor();
+    private final EncryptionKey key = new EncryptionKey();
+    private final AtomicInteger keyRevocations = new AtomicInteger();
     private final SocketMonitorConnection connection =
-            new SocketMonitorConnection("localhost", fakeMonitorSocket.getLocalPort(), sensor);
+            new SocketMonitorConnection("localhost", fakeMonitorSocket.getLocalPort(), sensor, key,
+                    keyRevocations::incrementAndGet);
 
     SocketMonitorConnectionTest() throws IOException {
     }
@@ -55,6 +62,19 @@ class SocketMonitorConnectionTest {
         monitorSide.join().send("PING#7");
 
         assertThat(receivedByMonitor.poll(2, TimeUnit.SECONDS)).isEqualTo("PONG#7#OK");
+    }
+
+    @Test
+    void keepsTheKeyFromTheMonitorAndForgetsItWhenRevoked() throws Exception {
+        answerHelloWith("ID#WS-01#Park");
+        connection.connect();
+
+        monitorSide.join().send("KEY#c3RhdGlvbi1rZXk=");
+        await().atMost(Duration.ofSeconds(2)).until(() -> "c3RhdGlvbi1rZXk=".equals(key.current()));
+
+        monitorSide.join().send("KEY_REVOKED");
+        await().atMost(Duration.ofSeconds(2)).until(() -> key.current() == null);
+        assertThat(keyRevocations.get()).isEqualTo(1); // y se ha cerrado la válvula
     }
 
     @Test
