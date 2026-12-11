@@ -17,6 +17,7 @@ ciudad. Está formado por estas aplicaciones independientes:
 | `WM_FO` | Aplicación del operador de campo (Field Operator) |
 | `WM_Registry` | Alta y baja de las estaciones por API REST sobre HTTPS; entrega sus credenciales |
 | `API_Central` | API REST pública del estado de la Central, para el Front y para la oficina del clima |
+| `WM_W` | Oficina del clima: consulta OpenWeather cada 4 s y avisa a la Central de heladas y lluvia |
 
 Las aplicaciones se comunican mediante **sockets TCP** con protocolo propio, mediante **Kafka**
 (event streaming) y mediante **API REST**.
@@ -39,6 +40,7 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
 | Técnico de la estación | Persona junto a la estación que provoca o repara averías y pide riegos manuales | `WM_WS_E` (menú de consola) |
 | Operador de Central | Persona que vigila la red | Panel web de `WM_Central` (`http://localhost:8080`) |
 | Reloj | El paso del tiempo | Límite de un riego, latidos de salud |
+| Oficina del clima | `WM_W`, que consulta el tiempo; una persona puede cambiar sus ciudades y su API key | `WM_W` (menú de consola y fichero `weather.txt`) |
 
 ### Implementados
 
@@ -173,6 +175,31 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
     con WM_Central" y pasa a la siguiente.
 - Código: `RequestFile`, `IrrigationRequests.requestAndWait` / `notificationReceived`.
 
+**CU-13 · Parar las estaciones por el clima**
+- Actor: oficina del clima (`WM_W`), cada 4 s.
+- Flujo:
+  1. `WM_W` lee `weather.txt`: en la primera línea, la API key de OpenWeather; después, la
+     línea `TOKEN=` con el token de API_Central y una línea `WS-01=Alicante,ES` por estación.
+     Hay un ejemplo en `wm-weather/weather.example.txt`.
+  2. Consulta "Current weather data" de OpenWeather para cada ciudad, en grados Celsius.
+  3. Envía la lectura a `PUT /api/weather/{id}` de API_Central. Si la temperatura baja de 0 ºC
+     o llueve (`Rain`, `Drizzle`, `Thunderstorm` o `Snow`), envía la alerta a
+     `PUT /api/alerts/{id}`; si no, su cancelación a `DELETE /api/alerts/{id}`. Todo lleva la
+     cabecera `X-Alerts-Token`.
+  4. API_Central se lo pasa a Central por su API interna. Con alerta, una estación libre pasa a
+     NARANJA; si estaba regando, el riego termina con normalidad y después pasa a NARANJA. El
+     Monitor muestra el motivo (`STATE#…#OUT_OF_SERVICE#WEATHER`).
+  5. Al cancelarse la alerta, la estación vuelve a VERDE, salvo que esté bloqueada o sin clave.
+- Alternativos:
+  - Las ciudades y la API key se cambian desde el menú de `WM_W` (opciones 2 y 3) o editando
+    el fichero; se aplican en la ronda siguiente, sin reiniciar nada.
+  - Si OpenWeather no contesta o no encuentra la ciudad, la alerta no cambia y el problema se
+    envía con la lectura.
+  - `WM_W` lo reenvía todo en cada ronda; Central solo actúa y audita (`WEATHER_ALERT`,
+    `WEATHER_ALERT_CANCELLED`) cuando algo cambia.
+- Código: `WeatherOffice`, `WeatherFile`, `CityWeather.alertReason`, `WeatherController`
+  (API_Central), `WeatherAlerts`, `Station.weatherAlertStarted` / `weatherAlertCancelled`.
+
 ## Caídas de los módulos
 
 **Se cae el Monitor (`WM_WS_M`)**
@@ -218,6 +245,14 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
 - Código: `OngoingIrrigationRepository`, `IrrigationService.recoverOngoingIrrigations` /
   `monitorConnected`, `IrrigationRequestListener.onPartitionsAssigned`,
   `IrrigationRequests.requestAndWaitForAnswer`.
+
+**Se cae `API_Central`**
+- Central, las estaciones y los FO siguen igual: API_Central no está en el camino de los riegos
+  ni de las alertas que ya están puestas.
+- `WM_W` avisa de que API_Central no responde y lo reintenta en cada ronda.
+- Al volver, en 4 s como mucho el tiempo y las alertas vuelven a estar al día, porque `WM_W` lo
+  reenvía todo en cada ronda.
+- Código: `WeatherOffice.checkAll`, `HttpApiCentral`.
 
 ## Estado
 

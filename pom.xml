@@ -25,6 +25,7 @@
         <module>wm-field-operator</module>
         <module>wm-registry</module>
         <module>wm-api-central</module>
+        <module>wm-weather</module>
     </modules>
 
     <properties>

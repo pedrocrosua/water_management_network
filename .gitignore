@@ -26,3 +26,5 @@ credentials/
 
 # Sistema
 .DS_Store
+# Fichero de WM_W con la API key de OpenWeather y el token de API_Central
+weather.txt

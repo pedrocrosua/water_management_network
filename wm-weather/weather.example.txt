@@ -1,0 +1,9 @@
+# Oficina del clima (WM_W). Se vuelve a leer cada 4 segundos: los cambios se aplican sin reiniciar.
+# Copia este fichero como weather.txt y rellénalo. weather.txt no se sube al repositorio.
+# Primera línea: la API key de OpenWeather.
+PON_AQUI_TU_API_KEY_DE_OPENWEATHER
+# Token de API_Central (el mismo que su variable ALERTS_TOKEN).
+TOKEN=PON_AQUI_EL_TOKEN_DE_API_CENTRAL
+# Una línea por estación: id=ciudad,código del país (por ejemplo WS-01=Alicante,ES).
+WS-01=Alicante,ES
+WS-02=Elche,ES

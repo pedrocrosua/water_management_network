@@ -8,3 +8,6 @@ docs
 .vscode
 *.db
 *.env
+# Secretos (claves de las estaciones y de WM_W): nunca entran en una imagen
+**/credentials
+**/weather.txt
