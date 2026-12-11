@@ -138,10 +138,13 @@ public class WeatherOffice {
         }
     }
 
-    /** Apunta un problema general (o null si ya no lo hay) y lo escribe en el log solo si cambia. */
+    /** Apunta un problema general (o null si ya no lo hay): lo escribe solo si cambia, y avisa al resolverse. */
     private String problem(String text) {
         if (text != null && !text.equals(lastProblem)) {
             log.warn(text);
+        }
+        if (text == null && lastProblem != null) {
+            log.info(">>> Working again after: {}", lastProblem);
         }
         lastProblem = text;
         return text;
