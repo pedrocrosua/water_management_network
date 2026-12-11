@@ -286,9 +286,16 @@ En desarrollo. Están terminados:
 - el riego manual pedido desde el menú de la propia estación;
 - las peticiones leídas de un fichero;
 - las caídas de cualquier módulo: Monitor, Engine, FO y Central;
-- el despliegue de Central y Kafka en Railway.
+- el despliegue de Central y Kafka en Railway;
+- el alta y la baja de las estaciones en `WM_Registry`;
+- la autenticación de las estaciones en Central, con una clave de cifrado por estación que
+  Central puede revocar;
+- el cifrado de los mensajes entre Central y las estaciones, en los sockets y en Kafka;
+- la auditoría de Central;
+- la oficina del clima (`WM_W`), que para las estaciones con helada o lluvia;
+- `API_Central` y la página pública de monitorización (`WM_Front`).
 
-Queda pendiente la memoria de la práctica.
+Queda pendiente la memoria de la Release 2.
 
 ## Despliegue en el laboratorio
 
