@@ -60,6 +60,12 @@ public class StationRegistry {
         });
     }
 
+    /** Alta en WM_Registry: crea la estación (desconectada) o actualiza su ubicación si ya existía. */
+    public Station register(String stationId, String location) {
+        return change(stationId, current ->
+                current != null ? current.locatedAt(location) : Station.register(stationId, location));
+    }
+
     /** El Monitor de la estación ya no está conectado. */
     public void disconnect(String stationId) {
         changeExisting(stationId, Station::disconnected);

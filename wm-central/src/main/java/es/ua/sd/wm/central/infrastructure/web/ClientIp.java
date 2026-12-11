@@ -1,5 +1,6 @@
 package es.ua.sd.wm.central.infrastructure.web;
 
+import es.ua.sd.wm.common.web.ClientAddress;
 import jakarta.servlet.http.HttpServletRequest;
 
 /** La IP de quien hace una petición HTTP, para la auditoría. */
@@ -8,17 +9,21 @@ final class ClientIp {
     private ClientIp() {
     }
 
-    /**
-     * En Railway la petición llega a través de su proxy, que añade la IP real del cliente al final
-     * de la cabecera X-Forwarded-For. Se toma la última: las anteriores las puede inventar el cliente.
-     * Sin proxy (en local), es la IP de la conexión.
-     */
+    /** Petición de un navegador: detrás del proxy de Railway la IP real llega en X-Real-IP. */
     static String of(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            String[] addresses = forwarded.split(",");
-            return addresses[addresses.length - 1].trim();
+        return ClientAddress.of(request.getHeader("X-Real-IP"), request.getHeader("X-Forwarded-For"),
+                request.getRemoteAddr());
+    }
+
+    /**
+     * Llamada de WM_Registry o API_Central a la API interna: el módulo pasa en X-Client-Ip la IP
+     * de su cliente (la estación, WM_W...). Es fiable porque la llamada lleva el token interno.
+     */
+    static String ofInternalCall(HttpServletRequest request) {
+        String clientIp = request.getHeader("X-Client-Ip");
+        if (clientIp != null && !clientIp.isBlank()) {
+            return clientIp;
         }
-        return request.getRemoteAddr();
+        return of(request);
     }
 }

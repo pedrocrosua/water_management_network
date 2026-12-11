@@ -3,8 +3,10 @@ package es.ua.sd.wm.central.infrastructure.config;
 import es.ua.sd.wm.central.application.AuditLog;
 import es.ua.sd.wm.central.application.CentralOrders;
 import es.ua.sd.wm.central.application.IrrigationService;
+import es.ua.sd.wm.central.application.StationRegistrations;
 import es.ua.sd.wm.central.application.StationRegistry;
 import es.ua.sd.wm.central.application.port.out.AuditRepository;
+import es.ua.sd.wm.central.application.port.out.CredentialRepository;
 import es.ua.sd.wm.central.application.port.out.IrrigationProgressPublisher;
 import es.ua.sd.wm.central.application.port.out.IrrigationRepository;
 import es.ua.sd.wm.central.application.port.out.OngoingIrrigationRepository;
@@ -46,6 +48,12 @@ class ApplicationConfiguration {
     @Bean
     AuditLog auditLog(AuditRepository repository) {
         return new AuditLog(repository);
+    }
+
+    @Bean
+    StationRegistrations stationRegistrations(CredentialRepository credentials, StationRegistry registry,
+                                              AuditLog audit) {
+        return new StationRegistrations(credentials, registry, audit);
     }
 
     @Bean

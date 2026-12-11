@@ -104,6 +104,11 @@ public final class MessageCipher {
         }
     }
 
+    /** Comprueba que una clave es AES-256 en Base64; si no, lanza IllegalArgumentException. */
+    public static void requireValidKey(String key) {
+        toSecretKey(key);
+    }
+
     /** Convierte la clave en Base64 a la clave que usa Java. Solo admite claves de 256 bits. */
     private static SecretKey toSecretKey(String key) {
         if (key == null) {
