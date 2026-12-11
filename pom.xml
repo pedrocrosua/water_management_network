@@ -23,6 +23,7 @@
         <module>wm-ws-engine</module>
         <module>wm-ws-monitor</module>
         <module>wm-field-operator</module>
+        <module>wm-registry</module>
     </modules>
 
     <properties>
