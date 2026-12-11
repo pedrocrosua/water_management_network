@@ -12,6 +12,7 @@ COPY wm-ws-engine/pom.xml      wm-ws-engine/
 COPY wm-ws-monitor/pom.xml     wm-ws-monitor/
 COPY wm-field-operator/pom.xml wm-field-operator/
 COPY wm-registry/pom.xml       wm-registry/
+COPY wm-api-central/pom.xml    wm-api-central/
 ARG MODULE
 RUN mvn -B -q -pl ${MODULE} -am dependency:go-offline -DexcludeGroupIds=es.ua.sd.wm
 COPY . .

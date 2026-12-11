@@ -7,7 +7,7 @@ Práctica de **Sistemas Distribuidos** — Universidad de Alicante, curso 2026/2
 ## Descripción
 
 Sistema distribuido que simula la gestión centralizada del riego de los parques y jardines de una
-ciudad. Está formado por cuatro aplicaciones independientes:
+ciudad. Está formado por estas aplicaciones independientes:
 
 | Aplicación | Función |
 |---|---|
@@ -15,9 +15,11 @@ ciudad. Está formado por cuatro aplicaciones independientes:
 | `WM_WS_E` | Engine de la estación de riego (caudalímetro y electroválvula) |
 | `WM_WS_M` | Monitor de la estación de riego (salud, registro y autenticación en la Central) |
 | `WM_FO` | Aplicación del operador de campo (Field Operator) |
+| `WM_Registry` | Alta y baja de las estaciones por API REST sobre HTTPS; entrega sus credenciales |
+| `API_Central` | API REST pública del estado de la Central, para el Front y para la oficina del clima |
 
-Las aplicaciones se comunican mediante **sockets TCP** con protocolo propio y mediante **Kafka**
-(event streaming).
+Las aplicaciones se comunican mediante **sockets TCP** con protocolo propio, mediante **Kafka**
+(event streaming) y mediante **API REST**.
 
 ## Tecnologías
 
