@@ -1,6 +1,9 @@
 package es.ua.sd.wm.central.infrastructure.web;
 
+import es.ua.sd.wm.central.application.AuditLog;
 import es.ua.sd.wm.central.application.CentralOrders;
+import es.ua.sd.wm.central.domain.AuditAction;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,10 +19,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/orders")
 class OrderController {
 
-    private final CentralOrders orders;
+    /** Quién da las órdenes, para la auditoría. */
+    private static final String PANEL = "Panel WM_Central";
 
-    OrderController(CentralOrders orders) {
+    private final CentralOrders orders;
+    private final AuditLog audit;
+
+    OrderController(CentralOrders orders, AuditLog audit) {
         this.orders = orders;
+        this.audit = audit;
     }
 
     @PostMapping("/irrigate")
@@ -33,20 +41,26 @@ class OrderController {
     }
 
     @PostMapping("/block")
-    String block(@RequestParam(required = false) String stationId) {
+    String block(@RequestParam(required = false) String stationId, HttpServletRequest request) {
         if (stationId == null) {
-            return orders.blockAll() + " estaciones bloqueadas";
+            int blocked = orders.blockAll();
+            audit.record(PANEL, ClientIp.of(request), AuditAction.BLOCKED, "Todas las estaciones (" + blocked + ")");
+            return blocked + " estaciones bloqueadas";
         }
         orders.block(stationId);
+        audit.record(PANEL, ClientIp.of(request), AuditAction.BLOCKED, stationId);
         return stationId + " bloqueada";
     }
 
     @PostMapping("/activate")
-    String activate(@RequestParam(required = false) String stationId) {
+    String activate(@RequestParam(required = false) String stationId, HttpServletRequest request) {
         if (stationId == null) {
-            return orders.activateAll() + " estaciones activadas";
+            int activated = orders.activateAll();
+            audit.record(PANEL, ClientIp.of(request), AuditAction.ACTIVATED, "Todas las estaciones (" + activated + ")");
+            return activated + " estaciones activadas";
         }
         orders.activate(stationId);
+        audit.record(PANEL, ClientIp.of(request), AuditAction.ACTIVATED, stationId);
         return stationId + " activada";
     }
 

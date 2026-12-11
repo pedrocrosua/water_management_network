@@ -36,12 +36,12 @@ CREATE TABLE IF NOT EXISTS ongoing_irrigations (
     started_at    TEXT    NOT NULL
 );
 
--- Aún no se usa: preparada para los casos de uso pendientes.
-CREATE TABLE IF NOT EXISTS audit_events (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts          TEXT NOT NULL,
-    station_id  TEXT,
-    operator_id TEXT,
-    type        TEXT NOT NULL,
-    detail      TEXT
+-- Auditoría (Release 2): un evento de seguridad o de operación por fila.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts     TEXT NOT NULL, -- cuándo: fecha y hora ISO-8601 en UTC
+    actor  TEXT NOT NULL, -- quién: WS-01, FO-001, WM_W, panel de WM_Central...
+    ip     TEXT,          -- desde dónde, si se conoce
+    action TEXT NOT NULL, -- qué: AUTH_OK, LEAK, KEY_REVOKED...
+    detail TEXT           -- parámetros o descripción
 );

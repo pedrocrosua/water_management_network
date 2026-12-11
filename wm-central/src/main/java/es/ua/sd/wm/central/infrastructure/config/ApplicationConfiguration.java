@@ -1,8 +1,10 @@
 package es.ua.sd.wm.central.infrastructure.config;
 
+import es.ua.sd.wm.central.application.AuditLog;
 import es.ua.sd.wm.central.application.CentralOrders;
 import es.ua.sd.wm.central.application.IrrigationService;
 import es.ua.sd.wm.central.application.StationRegistry;
+import es.ua.sd.wm.central.application.port.out.AuditRepository;
 import es.ua.sd.wm.central.application.port.out.IrrigationProgressPublisher;
 import es.ua.sd.wm.central.application.port.out.IrrigationRepository;
 import es.ua.sd.wm.central.application.port.out.OngoingIrrigationRepository;
@@ -39,6 +41,11 @@ class ApplicationConfiguration {
                                         @Value("${irrigation.answer-timeout-seconds}") long answerTimeoutSeconds) {
         return new IrrigationService(registry, operators, commands, notifier, progress, history,
                 ongoingIrrigations, Duration.ofSeconds(answerTimeoutSeconds));
+    }
+
+    @Bean
+    AuditLog auditLog(AuditRepository repository) {
+        return new AuditLog(repository);
     }
 
     @Bean

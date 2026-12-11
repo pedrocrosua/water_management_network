@@ -1,7 +1,9 @@
 package es.ua.sd.wm.central.infrastructure.socket;
 
+import es.ua.sd.wm.central.application.AuditLog;
 import es.ua.sd.wm.central.application.IrrigationService;
 import es.ua.sd.wm.central.application.StationRegistry;
+import es.ua.sd.wm.central.domain.AuditAction;
 import es.ua.sd.wm.central.domain.Station;
 import es.ua.sd.wm.common.protocol.FrameChannel;
 import es.ua.sd.wm.common.protocol.MessageType;
@@ -33,7 +35,10 @@ final class MonitorSession {
     private final StationRegistry registry;
     private final IrrigationService irrigations;
     private final MonitorSessions sessions;
+    private final AuditLog audit;
     private final String remoteAddress;
+    // Solo la IP, para la auditoría.
+    private final String remoteIp;
     // Las respuestas salen de una en una, en orden, desde un hilo propio: quien llama
     // (por ejemplo, el listener de Kafka a través de sendState) no espera al ACK.
     private final ExecutorService outbox = Executors.newSingleThreadExecutor();
@@ -46,11 +51,13 @@ final class MonitorSession {
     private volatile boolean authenticated;
 
     MonitorSession(Socket socket, StationRegistry registry, IrrigationService irrigations,
-                   MonitorSessions sessions) throws IOException {
+                   MonitorSessions sessions, AuditLog audit) throws IOException {
         this.registry = registry;
         this.irrigations = irrigations;
         this.sessions = sessions;
+        this.audit = audit;
         this.remoteAddress = socket.getRemoteSocketAddress().toString();
+        this.remoteIp = socket.getInetAddress().getHostAddress();
         channelReady.complete(new FrameChannel(socket, this::handle, this::onClosed));
         log.info("Monitor connected from {}", remoteAddress);
     }
@@ -79,11 +86,13 @@ final class MonitorSession {
             case HEALTH -> log.debug("HEALTH from {}", claimedStationId);
             case LEAK -> {
                 log.warn("{} reports a LEAK", claimedStationId);
+                audit.record(claimedStationId, remoteIp, AuditAction.LEAK, "El Monitor avisa de una fuga");
                 // Pasa por IrrigationService porque, además de poner la estación en LEAK, corta su riego.
                 irrigations.leakReported(claimedStationId);
             }
             case LEAK_CLEARED -> {
                 log.info("{} reports the leak is fixed", claimedStationId);
+                audit.record(claimedStationId, remoteIp, AuditAction.LEAK_CLEARED, "Fuga reparada");
                 registry.clearLeak(claimedStationId);
             }
             default -> log.warn("Unexpected message from {}: {}", claimedStationId, message);
