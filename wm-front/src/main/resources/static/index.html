@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WM Front</title>
+    <link rel="stylesheet" href="front.css">
+</head>
+<body>
+<header>
+    <h1>WaterManagement · Monitorización</h1>
+    <p id="connection" class="connection">Conectando con API_Central…</p>
+</header>
+<main id="content">
+    <section>
+        <h2>Estaciones</h2>
+        <div id="stations" class="stations"></div>
+    </section>
+    <section>
+        <h2>Riegos en curso</h2>
+        <table>
+            <thead><tr><th>Estación</th><th>Pedido por</th><th>Origen</th><th>Litros</th><th>Tiempo</th></tr></thead>
+            <tbody id="irrigations"></tbody>
+        </table>
+    </section>
+    <section>
+        <h2>Clima y alertas (WM_W)</h2>
+        <table>
+            <thead><tr><th>Estación</th><th>Ciudad</th><th>Tiempo</th><th>Alerta</th><th>Lectura</th></tr></thead>
+            <tbody id="weather"></tbody>
+        </table>
+    </section>
+    <section>
+        <h2>Operarios</h2>
+        <table>
+            <thead><tr><th>Id</th><th>Nombre</th><th>Estado</th></tr></thead>
+            <tbody id="operators"></tbody>
+        </table>
+    </section>
+    <section>
+        <h2>Últimos eventos y errores</h2>
+        <table>
+            <thead><tr><th>Hora</th><th>Quién</th><th>IP</th><th>Acción</th><th>Detalle</th></tr></thead>
+            <tbody id="events"></tbody>
+        </table>
+    </section>
+</main>
+<script src="config.js"></script>
+<script src="front.js"></script>
+</body>
+</html>

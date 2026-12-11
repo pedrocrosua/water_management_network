@@ -26,6 +26,7 @@
         <module>wm-registry</module>
         <module>wm-api-central</module>
         <module>wm-weather</module>
+        <module>wm-front</module>
     </modules>
 
     <properties>

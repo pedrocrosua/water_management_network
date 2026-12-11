@@ -14,6 +14,7 @@ COPY wm-field-operator/pom.xml wm-field-operator/
 COPY wm-registry/pom.xml       wm-registry/
 COPY wm-api-central/pom.xml    wm-api-central/
 COPY wm-weather/pom.xml        wm-weather/
+COPY wm-front/pom.xml          wm-front/
 ARG MODULE
 RUN mvn -B -q -pl ${MODULE} -am dependency:go-offline -DexcludeGroupIds=es.ua.sd.wm
 COPY . .

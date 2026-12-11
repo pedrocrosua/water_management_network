@@ -18,6 +18,7 @@ ciudad. Está formado por estas aplicaciones independientes:
 | `WM_Registry` | Alta y baja de las estaciones por API REST sobre HTTPS; entrega sus credenciales |
 | `API_Central` | API REST pública del estado de la Central, para el Front y para la oficina del clima |
 | `WM_W` | Oficina del clima: consulta OpenWeather cada 4 s y avisa a la Central de heladas y lluvia |
+| `WM_Front` | Página web pública que muestra el estado de la red pidiendo los datos a `API_Central` |
 
 Las aplicaciones se comunican mediante **sockets TCP** con protocolo propio, mediante **Kafka**
 (event streaming) y mediante **API REST**.
@@ -39,6 +40,7 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
 | Operario de campo | Persona que pide y sigue los riegos | `WM_FO` (menú de consola) |
 | Técnico de la estación | Persona junto a la estación que provoca o repara averías y pide riegos manuales | `WM_WS_E` (menú de consola) |
 | Operador de Central | Persona que vigila la red | Panel web de `WM_Central` (`http://localhost:8080`) |
+| Público | Cualquiera que quiera ver el estado de la red | Página web de `WM_Front` |
 | Reloj | El paso del tiempo | Límite de un riego, latidos de salud |
 | Oficina del clima | `WM_W`, que consulta el tiempo; una persona puede cambiar sus ciudades y su API key | `WM_W` (menú de consola y fichero `weather.txt`) |
 
@@ -200,6 +202,22 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
 - Código: `WeatherOffice`, `WeatherFile`, `CityWeather.alertReason`, `WeatherController`
   (API_Central), `WeatherAlerts`, `Station.weatherAlertStarted` / `weatherAlertCancelled`.
 
+**CU-14 · Ver el estado de la red desde la web**
+- Actor: público (navegador).
+- Flujo:
+  1. `WM_Front` sirve la página; `/config.js` le dice dónde está `API_Central`.
+  2. Cada 2 s, el navegador pide a `API_Central` las estaciones, los riegos en curso, el clima,
+     los operarios y los últimos eventos de la auditoría.
+  3. La página muestra cada estación con el color del panel de Central, si está registrada,
+     si está autenticada y la huella de su clave (nunca la clave); el tiempo de su ciudad y si
+     tiene alerta; y los eventos, con los errores en rojo y los avisos de `WM_W` en naranja.
+- Alternativos:
+  - Si `API_Central` no contesta, la página muestra "API_Central no disponible", deja
+    atenuados los últimos datos y lo reintenta cada 2 s.
+  - Si contesta pero Central no, muestra "WM_Central no está disponible".
+- Código: `front.js` (`refresh`), `ConfigController`, `StatusController` (API_Central),
+  `InternalStatusController` (Central).
+
 ## Caídas de los módulos
 
 **Se cae el Monitor (`WM_WS_M`)**
@@ -249,6 +267,8 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
 **Se cae `API_Central`**
 - Central, las estaciones y los FO siguen igual: API_Central no está en el camino de los riegos
   ni de las alertas que ya están puestas.
+- El Front muestra "API_Central no disponible" con los últimos datos atenuados, y lo reintenta
+  cada 2 s.
 - `WM_W` avisa de que API_Central no responde y lo reintenta en cada ronda.
 - Al volver, en 4 s como mucho el tiempo y las alertas vuelven a estar al día, porque `WM_W` lo
   reenvía todo en cada ronda.

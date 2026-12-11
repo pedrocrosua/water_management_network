@@ -1,0 +1,113 @@
+/* Los mismos colores que el panel de WM_Central. */
+:root {
+    --available: #2e7d32;
+    --leak: #c62828;
+    --out-of-service: #ef6c00;
+    --disconnected: #757575;
+    --text-on-colour: #ffffff;
+    --page: #f4f6f8;
+    --text: #1f2933;
+}
+
+body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background: var(--page);
+    color: var(--text);
+}
+
+header {
+    padding: 16px 24px;
+    background: #ffffff;
+    border-bottom: 1px solid #dde2e6;
+}
+
+h1 {
+    margin: 0;
+    font-size: 1.4rem;
+}
+
+h2 {
+    margin: 24px 24px 8px;
+    font-size: 1.1rem;
+}
+
+.connection {
+    margin: 4px 0 0;
+    font-size: 0.9rem;
+}
+
+.connection.error {
+    color: var(--leak);
+    font-weight: bold;
+}
+
+/* Sin conexión con API_Central: los datos que se ven son los últimos que llegaron. */
+.stale {
+    opacity: 0.5;
+}
+
+.stations {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+    padding: 0 24px;
+}
+
+.station {
+    padding: 16px;
+    border-radius: 8px;
+    color: var(--text-on-colour);
+}
+
+.station h3 {
+    margin: 0 0 4px;
+    font-size: 1.2rem;
+}
+
+.station p {
+    margin: 4px 0;
+    font-size: 0.9rem;
+}
+
+.state-label {
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.AVAILABLE { background: var(--available); }
+.IRRIGATING { background: var(--available); animation: blink 1s infinite; }
+.LEAK { background: var(--leak); }
+.OUT_OF_SERVICE { background: var(--out-of-service); }
+.DISCONNECTED { background: var(--disconnected); }
+
+@keyframes blink {
+    50% { opacity: 0.55; }
+}
+
+table {
+    margin: 0 24px;
+    border-collapse: collapse;
+    background: #ffffff;
+    font-size: 0.9rem;
+}
+
+th, td {
+    padding: 6px 10px;
+    border: 1px solid #dde2e6;
+    text-align: left;
+}
+
+tr.error td {
+    color: var(--leak);
+}
+
+tr.alert td {
+    color: var(--out-of-service);
+    font-weight: bold;
+}
+
+.empty {
+    color: var(--disconnected);
+    font-style: italic;
+}
