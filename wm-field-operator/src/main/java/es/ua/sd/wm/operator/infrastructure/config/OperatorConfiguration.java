@@ -7,6 +7,8 @@ import es.ua.sd.wm.operator.infrastructure.console.OperatorConsole;
 import es.ua.sd.wm.operator.infrastructure.kafka.KafkaIrrigationRequestSender;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
@@ -26,8 +28,21 @@ class OperatorConfiguration {
 
     @Bean
     IrrigationRequests irrigationRequests(@Value("${operator.id}") String operatorId,
+                                          @Value("${operator.ip}") String operatorIp,
                                           KafkaTemplate<String, String> kafka, JsonMapper json) {
-        return new IrrigationRequests(operatorId, new KafkaIrrigationRequestSender(kafka, json));
+        return new IrrigationRequests(operatorId, new KafkaIrrigationRequestSender(kafka, json, ipOrLocal(operatorIp)));
+    }
+
+    /** La IP indicada en los argumentos o, si no hay, la de este equipo (en Docker, la del contenedor). */
+    private static String ipOrLocal(String operatorIp) {
+        if (!operatorIp.isBlank()) {
+            return operatorIp.trim();
+        }
+        try {
+            return InetAddress.getLocalHost().getHostAddress();
+        } catch (UnknownHostException unknown) {
+            return null;
+        }
     }
 
     /** CU-12: entre petición y petición se esperan 4 s; si en 30 s más no termina, se pasa a la siguiente. */

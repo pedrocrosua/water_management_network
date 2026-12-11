@@ -11,13 +11,15 @@ import es.ua.sd.wm.common.validation.Validator;
  * @param operatorId   id del operario; null si no lo pide un operario
  * @param stationId    estación que debe regar
  * @param limitSeconds tiempo máximo de riego
+ * @param sourceIp     IP del PC desde el que se pide, para la auditoría; puede ser null
  */
 public record IrrigationRequest(
         String requestId,
         IrrigationSource source,
         String operatorId,
         String stationId,
-        int limitSeconds) {
+        int limitSeconds,
+        String sourceIp) {
 
     public IrrigationRequest {
         Validator.requireNonEmpty(requestId, "Request id");
@@ -27,5 +29,16 @@ public record IrrigationRequest(
         if (source == IrrigationSource.OPERATOR) {
             Validator.requireNonEmpty(operatorId, "Operator id");
         }
+    }
+
+    /** Petición sin IP (por ejemplo, el riego manual de una estación). */
+    public IrrigationRequest(String requestId, IrrigationSource source, String operatorId, String stationId,
+                             int limitSeconds) {
+        this(requestId, source, operatorId, stationId, limitSeconds, null);
+    }
+
+    /** La misma petición con la IP desde la que se envía. */
+    public IrrigationRequest withSourceIp(String ip) {
+        return new IrrigationRequest(requestId, source, operatorId, stationId, limitSeconds, ip);
     }
 }

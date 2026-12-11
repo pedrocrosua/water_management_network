@@ -15,13 +15,16 @@ public class ManualIrrigation {
 
     private final IrrigationController irrigations;
     private final LeakSensor sensor;
+    private final EncryptionKey key;
     private final IrrigationRequestSender requests;
     // Lo dice el Monitor al conectar; hasta entonces el Engine no sabe qué estación es.
     private String stationId;
 
-    public ManualIrrigation(IrrigationController irrigations, LeakSensor sensor, IrrigationRequestSender requests) {
+    public ManualIrrigation(IrrigationController irrigations, LeakSensor sensor, EncryptionKey key,
+                            IrrigationRequestSender requests) {
         this.irrigations = irrigations;
         this.sensor = sensor;
+        this.key = key;
         this.requests = requests;
     }
 
@@ -33,6 +36,10 @@ public class ManualIrrigation {
     public synchronized String request(int seconds) {
         if (stationId == null) {
             return "The Engine does not know its station yet: is WM_WS_M running?";
+        }
+        if (key.current() == null) {
+            // Sin clave no se puede cifrar la petición, y WM_Central no la aceptaría en claro.
+            return "The station is not authenticated in WM_Central: choose 3 in the WM_WS_M menu";
         }
         if (irrigations.isOutOfOrder()) {
             return "Averiada: no irrigation is accepted until WM_WS_M comes back";

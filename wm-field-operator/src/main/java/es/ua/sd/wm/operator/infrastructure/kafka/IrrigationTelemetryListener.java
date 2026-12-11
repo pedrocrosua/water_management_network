@@ -13,8 +13,9 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Muestra, segundo a segundo, los riegos que pidió este operario. La clave del topic es el id de
- * la estación, así que el operario se reconoce por el operatorId de cada mensaje.
+ * Muestra, segundo a segundo, los riegos que pidió este operario. El Engine envía la telemetría
+ * cifrada a WM_Central, que la reenvía en claro por wm.irrigation.progress. La clave del topic es
+ * el id de la estación, así que el operario se reconoce por el operatorId de cada mensaje.
  *
  * <p>Usa el grupo del operario ("fo-FO-001"): recibe todos los eventos y se queda con los suyos.
  */
@@ -33,7 +34,7 @@ class IrrigationTelemetryListener {
         this.json = json;
     }
 
-    @KafkaListener(topics = Topics.STATION_TELEMETRY, groupId = "fo-${operator.id}")
+    @KafkaListener(topics = Topics.IRRIGATION_PROGRESS, groupId = "fo-${operator.id}")
     void receive(String message) {
         StationEvent event;
         try {

@@ -33,6 +33,11 @@ class KafkaTopics {
     }
 
     @Bean
+    NewTopic irrigationProgressTopic() {
+        return TopicBuilder.name(Topics.IRRIGATION_PROGRESS).partitions(PARTITIONS).build();
+    }
+
+    @Bean
     NewTopic operatorNotificationsTopic() {
         return TopicBuilder.name(Topics.OPERATOR_NOTIFICATIONS).partitions(PARTITIONS).build();
     }

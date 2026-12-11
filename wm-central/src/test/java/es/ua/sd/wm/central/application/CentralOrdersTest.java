@@ -44,8 +44,8 @@ class CentralOrdersTest {
         registry.connect("WS-02");
         // Las órdenes de Central no llevan operario: no hace falta ni buscarlo ni avisarle.
         irrigations = new IrrigationService(registry, id -> Optional.empty(), sentCommands::add,
-                notification -> { }, telemetry -> { }, savedIrrigations::add, new InMemoryOngoingIrrigations(),
-                Duration.ofSeconds(5));
+                notification -> { }, List.of(), savedIrrigations::add, new InMemoryOngoingIrrigations(),
+                new AuditLog(new InMemoryAudit()), Duration.ofSeconds(5));
         StationAuthenticator authenticator = new StationAuthenticator(new InMemoryCredentials(), keys, connections,
                 new AuditLog(new InMemoryAudit()), Clock.systemUTC());
         orders = new CentralOrders(registry, irrigations, authenticator);

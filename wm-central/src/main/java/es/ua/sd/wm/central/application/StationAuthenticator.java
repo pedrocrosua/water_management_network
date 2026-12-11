@@ -7,6 +7,7 @@ import es.ua.sd.wm.central.domain.AuditAction;
 import es.ua.sd.wm.central.domain.StationCredentials;
 import es.ua.sd.wm.common.security.DecryptionException;
 import es.ua.sd.wm.common.security.MessageCipher;
+import es.ua.sd.wm.common.web.ClientAddress;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
@@ -84,7 +85,7 @@ public class StationAuthenticator {
         }
         lastProofTimes.put(stationId, proofTime);
 
-        String ip = isIpAddress(parts[2]) ? parts[2] : connectionIp;
+        String ip = ClientAddress.looksLikeIp(parts[2]) ? parts[2] : connectionIp;
         String stationKey = keyFor(stationId);
         audit.record(stationId, ip, AuditAction.AUTH_OK,
                 "Clave " + MessageCipher.fingerprint(stationKey) + "; conexión desde " + connectionIp);
@@ -119,10 +120,5 @@ public class StationAuthenticator {
     private AuthenticationResult reject(String stationId, String ip, String reason, String detail) {
         audit.record(stationId, ip, AuditAction.AUTH_FAILED, detail);
         return AuthenticationResult.rejected(reason);
-    }
-
-    /** La IP que declara la estación solo se usa si lo parece: así no se cuela otro texto en la auditoría. */
-    private static boolean isIpAddress(String text) {
-        return text.matches("[0-9A-Fa-f.:]{2,45}");
     }
 }

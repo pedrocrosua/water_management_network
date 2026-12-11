@@ -29,10 +29,11 @@ class SocketMonitorConnectionTest {
     private final CompletableFuture<FrameChannel> monitorSide = new CompletableFuture<>();
     private final LeakSensor sensor = new LeakSensor();
     private final EncryptionKey key = new EncryptionKey();
+    private final AtomicInteger keysReceived = new AtomicInteger();
     private final AtomicInteger keyRevocations = new AtomicInteger();
     private final SocketMonitorConnection connection =
             new SocketMonitorConnection("localhost", fakeMonitorSocket.getLocalPort(), sensor, key,
-                    keyRevocations::incrementAndGet);
+                    keysReceived::incrementAndGet, keyRevocations::incrementAndGet);
 
     SocketMonitorConnectionTest() throws IOException {
     }
@@ -71,6 +72,7 @@ class SocketMonitorConnectionTest {
 
         monitorSide.join().send("KEY#c3RhdGlvbi1rZXk=");
         await().atMost(Duration.ofSeconds(2)).until(() -> "c3RhdGlvbi1rZXk=".equals(key.current()));
+        await().atMost(Duration.ofSeconds(2)).until(() -> keysReceived.get() == 1); // y se envía lo pendiente
 
         monitorSide.join().send("KEY_REVOKED");
         await().atMost(Duration.ofSeconds(2)).until(() -> key.current() == null);

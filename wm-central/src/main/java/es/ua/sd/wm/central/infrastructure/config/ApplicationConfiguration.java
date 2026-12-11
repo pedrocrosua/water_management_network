@@ -38,15 +38,19 @@ class ApplicationConfiguration {
         return new StationRegistry(repository, changePublishers);
     }
 
-    /** stop() para el temporizador que espera las respuestas de las estaciones. */
+    /**
+     * stop() para el temporizador que espera las respuestas de las estaciones. Spring pasa en la
+     * lista los dos que muestran el progreso de los riegos: el panel y Kafka (para WM_FO).
+     */
     @Bean(destroyMethod = "stop")
     IrrigationService irrigationService(StationRegistry registry, OperatorRepository operators,
                                         StationCommandSender commands, OperatorNotifier notifier,
-                                        IrrigationProgressPublisher progress, IrrigationRepository history,
-                                        OngoingIrrigationRepository ongoingIrrigations,
+                                        List<IrrigationProgressPublisher> progressPublishers,
+                                        IrrigationRepository history, OngoingIrrigationRepository ongoingIrrigations,
+                                        AuditLog audit,
                                         @Value("${irrigation.answer-timeout-seconds}") long answerTimeoutSeconds) {
-        return new IrrigationService(registry, operators, commands, notifier, progress, history,
-                ongoingIrrigations, Duration.ofSeconds(answerTimeoutSeconds));
+        return new IrrigationService(registry, operators, commands, notifier, progressPublishers, history,
+                ongoingIrrigations, audit, Duration.ofSeconds(answerTimeoutSeconds));
     }
 
     @Bean

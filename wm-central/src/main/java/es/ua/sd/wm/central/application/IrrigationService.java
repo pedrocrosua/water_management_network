@@ -6,6 +6,7 @@ import es.ua.sd.wm.central.application.port.out.OngoingIrrigationRepository;
 import es.ua.sd.wm.central.application.port.out.OperatorNotifier;
 import es.ua.sd.wm.central.application.port.out.OperatorRepository;
 import es.ua.sd.wm.central.application.port.out.StationCommandSender;
+import es.ua.sd.wm.central.domain.AuditAction;
 import es.ua.sd.wm.central.domain.IrrigationRecord;
 import es.ua.sd.wm.central.domain.OngoingIrrigation;
 import es.ua.sd.wm.central.domain.Operator;
@@ -21,9 +22,11 @@ import es.ua.sd.wm.common.event.Telemetry;
 import es.ua.sd.wm.common.model.EndReason;
 import es.ua.sd.wm.common.model.IrrigationSource;
 import es.ua.sd.wm.common.model.StationState;
+import es.ua.sd.wm.common.web.ClientAddress;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -40,7 +43,7 @@ import org.slf4j.LoggerFactory;
  * respuesta. La estación solo pasa a IRRIGATING cuando el Engine confirma. Si no responde a
  * tiempo, se deniega, para que la estación no se quede esperando.
  *
- * <p>Durante el riego, la telemetría va al panel. Cuando el Engine avisa del final, la estación
+ * <p>Durante el riego, la telemetría va al panel y a WM_FO. Cuando el Engine avisa del final, la estación
  * vuelve a estar disponible, el riego se guarda y el operario recibe un resumen. Si aparece una
  * fuga, WM_Central corta el riego sin esperar al Engine.
  *
@@ -56,9 +59,10 @@ public class IrrigationService {
     private final OperatorRepository operators;
     private final StationCommandSender commands;
     private final OperatorNotifier notifier;
-    private final IrrigationProgressPublisher progress;
+    private final List<IrrigationProgressPublisher> progressPublishers;
     private final IrrigationRepository history;
     private final OngoingIrrigationRepository ongoingRepository;
+    private final AuditLog audit;
     private final Duration answerTimeout;
     // Peticiones enviadas a una estación que esperan su respuesta; una por estación.
     private final Map<String, IrrigationRequest> waitingByStation = new HashMap<>();
@@ -66,17 +70,22 @@ public class IrrigationService {
     private final Map<String, OngoingIrrigation> ongoingByStation = new HashMap<>();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
 
+    /**
+     * @param progressPublishers quienes muestran el progreso de cada riego: el panel y WM_FO
+     */
     public IrrigationService(StationRegistry registry, OperatorRepository operators,
                              StationCommandSender commands, OperatorNotifier notifier,
-                             IrrigationProgressPublisher progress, IrrigationRepository history,
-                             OngoingIrrigationRepository ongoingRepository, Duration answerTimeout) {
+                             List<IrrigationProgressPublisher> progressPublishers, IrrigationRepository history,
+                             OngoingIrrigationRepository ongoingRepository, AuditLog audit,
+                             Duration answerTimeout) {
         this.registry = registry;
         this.operators = operators;
         this.commands = commands;
         this.notifier = notifier;
-        this.progress = progress;
+        this.progressPublishers = progressPublishers;
         this.history = history;
         this.ongoingRepository = ongoingRepository;
+        this.audit = audit;
         this.answerTimeout = answerTimeout;
         recoverOngoingIrrigations();
     }
@@ -96,6 +105,8 @@ public class IrrigationService {
     public synchronized void request(IrrigationRequest request) {
         String stationId = request.stationId();
         log.info("Irrigation request {} for {} ({} s)", request.requestId(), stationId, request.limitSeconds());
+        audit.record(actorOf(request), ipOf(request), AuditAction.IRRIGATION_REQUESTED,
+                stationId + ", " + request.limitSeconds() + " s (petición " + request.requestId() + ")");
         tell(request, NotificationType.RECEIVED,
                 "Request received for " + stationId + " (" + request.limitSeconds() + " s)");
         tell(request, NotificationType.VALIDATING, "Checking the station and the operator");
@@ -146,6 +157,8 @@ public class IrrigationService {
         ongoingByStation.put(answer.stationId(), irrigation);
         ongoingRepository.save(irrigation); // por si WM_Central se cae antes de que termine
         log.info("{} is irrigating for request {}", answer.stationId(), answer.requestId());
+        audit.record(answer.stationId(), null, AuditAction.IRRIGATION_STARTED,
+                "Petición " + request.requestId() + " de " + actorOf(request) + ", " + request.limitSeconds() + " s");
         tell(request, NotificationType.AUTHORIZED, answer.stationId() + " is irrigating");
     }
 
@@ -157,7 +170,9 @@ public class IrrigationService {
         }
         // Se apunta lo que lleva regado: si una fuga corta el riego, es lo que se guarda.
         ongoingByStation.put(telemetry.stationId(), irrigation.withProgress(telemetry));
-        progress.publish(telemetry);
+        for (IrrigationProgressPublisher publisher : progressPublishers) {
+            publisher.publish(telemetry);
+        }
     }
 
     /** El Engine cerró la válvula: se libera la estación, se guarda el riego y se avisa al operario. */
@@ -303,6 +318,7 @@ public class IrrigationService {
         String message = String.format(Locale.ROOT, "%s finished (%s): %.1f L in %d s",
                 ended.stationId(), ended.reason(), ended.totalLitres(), ended.durationSeconds());
         log.info(message);
+        audit.record(ended.stationId(), null, AuditAction.IRRIGATION_ENDED, message);
         tell(request, NotificationType.IRRIGATION_ENDED, message, ended);
     }
 
@@ -319,6 +335,8 @@ public class IrrigationService {
 
     private void deny(IrrigationRequest request, String reason) {
         log.info("Request {} denied: {}", request.requestId(), reason);
+        audit.record(actorOf(request), ipOf(request), AuditAction.IRRIGATION_DENIED,
+                reason + " (petición " + request.requestId() + ")");
         tell(request, NotificationType.DENIED, reason);
         if (request.source() == IrrigationSource.STATION) {
             // Se pidió desde el menú de la estación: no hay operario, así que se le contesta a ella.
@@ -329,6 +347,16 @@ public class IrrigationService {
 
     private void tell(IrrigationRequest request, NotificationType type, String message) {
         tell(request, type, message, null);
+    }
+
+    /** Quién pide el riego, para la auditoría: el operario o, en el riego manual, la estación. */
+    private static String actorOf(IrrigationRequest request) {
+        return request.operatorId() != null ? request.operatorId() : request.stationId();
+    }
+
+    /** La IP que declara quien pide el riego; solo se guarda si tiene forma de IP. */
+    private static String ipOf(IrrigationRequest request) {
+        return ClientAddress.looksLikeIp(request.sourceIp()) ? request.sourceIp() : null;
     }
 
     /** Avisa al operario de la petición. Si la petición no viene de un operario, no se avisa a nadie. */

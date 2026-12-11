@@ -10,6 +10,7 @@ import es.ua.sd.wm.engine.domain.LeakSensor;
 import es.ua.sd.wm.engine.domain.Valve;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** El riego manual desde el menú de la estación, con una lista en memoria en lugar de Kafka. */
@@ -19,7 +20,13 @@ class ManualIrrigationTest {
     private final IrrigationController irrigations =
             new IrrigationController(new Valve(), sensor, () -> 20.0, event -> { }, new InMemoryIrrigationBackup());
     private final List<IrrigationRequest> sentRequests = new ArrayList<>();
-    private final ManualIrrigation manual = new ManualIrrigation(irrigations, sensor, sentRequests::add);
+    private final EncryptionKey key = new EncryptionKey();
+    private final ManualIrrigation manual = new ManualIrrigation(irrigations, sensor, key, sentRequests::add);
+
+    @BeforeEach
+    void stationIsAuthenticated() {
+        key.set("station-key");
+    }
 
     @Test
     void manualIrrigationIsRequestedToCentralLikeAnOperatorWould() {
@@ -34,6 +41,16 @@ class ManualIrrigationTest {
             assertThat(request.operatorId()).isNull();
             assertThat(request.limitSeconds()).isEqualTo(30);
         });
+    }
+
+    @Test
+    void nothingIsRequestedWhileTheStationHasNoKey() {
+        manual.stationIdentified("WS-01");
+        key.forget();
+
+        assertThat(manual.request(30))
+                .isEqualTo("The station is not authenticated in WM_Central: choose 3 in the WM_WS_M menu");
+        assertThat(sentRequests).isEmpty();
     }
 
     @Test

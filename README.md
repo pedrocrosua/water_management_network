@@ -82,7 +82,7 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
   1. Opción `2` del menú del FO: estación y duración en segundos.
   2. Central valida que la estación existe y está `AVAILABLE`, que el operario existe y está
      activo, y que la estación no está atendiendo otra petición.
-  3. Central envía la orden `START` al Engine y espera su confirmación.
+  3. Central envía la orden `START` al Engine, cifrada con la clave de la estación, y espera su confirmación.
   4. El Engine abre la válvula y confirma. La estación pasa a `IRRIGATING`.
   5. El operario recibe cada paso: `RECEIVED`, `VALIDATING`, `AUTHORIZATION_REQUESTED`, `AUTHORIZED`.
 - Alternativos:
@@ -90,19 +90,23 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
     recibe `DENIED` con el motivo.
   - Si el Engine confirma tarde, Central le envía `STOP`.
 - Riego manual: el técnico de la estación pide el riego con la opción `4` del Engine. La
-  petición va a Central con origen `STATION` y sigue el mismo flujo. Como no hay operario, si
-  Central la deniega se lo dice a la propia estación con la orden `DENIED`.
+  petición va a Central con origen `STATION`, cifrada con la clave de la estación, y sigue el
+  mismo flujo. Como no hay operario, si Central la deniega se lo dice a la propia estación con
+  la orden `DENIED`. Si la estación no está autenticada, el Engine no tiene clave y no la envía.
+- Las peticiones de los FO van en claro y llevan la IP de su PC (`sourceIp`) para la auditoría.
+  Central solo acepta en claro las de origen `OPERATOR`.
 - Código: `IrrigationRequests`, `ManualIrrigation`, `IrrigationService.request` / `commandAnswered`,
   `IrrigationController.execute`.
 
 **CU-06 · Seguir el progreso de un riego**
 - Actores: operario de campo y operador de Central.
 - Flujo:
-  1. Cada segundo, el Engine publica el caudal y los litros acumulados.
-  2. Central lo muestra en la tarjeta de la estación del panel.
-  3. El operario que pidió el riego lo ve en su consola.
+  1. Cada segundo, el Engine publica el caudal y los litros acumulados, cifrados con la clave de la estación.
+  2. Central lo descifra y lo muestra en la tarjeta de la estación del panel.
+  3. Central lo reenvía en claro por `wm.irrigation.progress`, y el operario que pidió el riego
+     lo ve en su consola.
 - Código: `IrrigationController.tick`, `IrrigationService.telemetryReceived`, `PanelBroadcaster`,
-  `IrrigationTelemetryListener`.
+  `KafkaIrrigationProgressPublisher`, `IrrigationTelemetryListener`.
 
 **CU-07 · Terminar un riego**
 - Actores: reloj (fin por tiempo) o técnico de la estación (opción `3` del Engine).
@@ -187,7 +191,8 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
 - Mientras riega, el Engine guarda cada segundo lo regado en `data/irrigation.json`, en un
   volumen de Docker que sobrevive a la caída.
 - Al volver a arrancar, si encuentra ese fichero, envía a Central el estado final del riego
-  (`IRRIGATION_ENDED` con los litros guardados) y lo borra. El Monitor ve que el Engine
+  (`IRRIGATION_ENDED` con los litros guardados) y lo borra. Lo hace en cuanto recibe del
+  Monitor la clave de la estación, porque el mensaje va cifrado. El Monitor ve que el Engine
   responde otra vez y la estación vuelve a estar disponible.
 - Código: `FileIrrigationBackup`, `IrrigationController.tick` / `recoverInterruptedIrrigation`,
   `StationMonitor.engineLost` / `engineAnswered`.

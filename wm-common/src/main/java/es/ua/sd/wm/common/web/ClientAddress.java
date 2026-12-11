@@ -24,4 +24,9 @@ public final class ClientAddress {
         }
         return remoteAddress;
     }
+
+    /** True si el texto tiene forma de IPv4 o IPv6. Así no se guarda en la auditoría cualquier texto. */
+    public static boolean looksLikeIp(String text) {
+        return text != null && text.matches("[0-9A-Fa-f.:]{2,45}");
+    }
 }

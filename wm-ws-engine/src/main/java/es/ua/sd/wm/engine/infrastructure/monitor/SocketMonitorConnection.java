@@ -32,6 +32,8 @@ public class SocketMonitorConnection implements MonitorConnection {
     private final int port;
     private final LeakSensor sensor;
     private final EncryptionKey key;
+    // Qué hacer al recibir la clave: enviar lo que quedó pendiente de un riego interrumpido.
+    private final Runnable onKeyReceived;
     // Qué hacer si WM_Central revoca la clave: cerrar la válvula si estaba regando.
     private final Runnable onKeyRevoked;
     // El hilo de entrega de FrameChannel deja aquí el ID; connect() lo espera.
@@ -40,11 +42,12 @@ public class SocketMonitorConnection implements MonitorConnection {
     private volatile FrameChannel channel;
 
     public SocketMonitorConnection(String host, int port, LeakSensor sensor, EncryptionKey key,
-                                   Runnable onKeyRevoked) {
+                                   Runnable onKeyReceived, Runnable onKeyRevoked) {
         this.host = host;
         this.port = port;
         this.sensor = sensor;
         this.key = key;
+        this.onKeyReceived = onKeyReceived;
         this.onKeyRevoked = onKeyRevoked;
     }
 
@@ -84,6 +87,7 @@ public class SocketMonitorConnection implements MonitorConnection {
                 key.set(message.field(0));
                 log.info(">>> Encryption key received from WM_WS_M (fingerprint {})",
                         MessageCipher.fingerprint(message.field(0)));
+                onKeyReceived.run();
             }
             case KEY_REVOKED -> {
                 onKeyRevoked.run(); // primero se cierra la válvula, que aún puede avisar con la clave

@@ -54,11 +54,11 @@ class EngineConfiguration {
     }
 
     @Bean
-    IrrigationController irrigationController(Valve valve, LeakSensor sensor,
+    IrrigationController irrigationController(Valve valve, LeakSensor sensor, EncryptionKey key,
                                               KafkaTemplate<String, String> kafka, JsonMapper json,
                                               @Value("${engine.backup-file}") String backupFile) {
         return new IrrigationController(valve, sensor, new SimulatedFlowMeter(),
-                new KafkaStationEventPublisher(kafka, json), new FileIrrigationBackup(Path.of(backupFile), json));
+                new KafkaStationEventPublisher(kafka, json, key), new FileIrrigationBackup(Path.of(backupFile), json));
     }
 
     /** Avanza el riego una vez por segundo (telemetría y tiempo límite). */
@@ -70,16 +70,17 @@ class EngineConfiguration {
     }
 
     @Bean
-    ManualIrrigation manualIrrigation(IrrigationController irrigations, LeakSensor sensor,
+    ManualIrrigation manualIrrigation(IrrigationController irrigations, LeakSensor sensor, EncryptionKey key,
                                       KafkaTemplate<String, String> kafka, JsonMapper json) {
-        return new ManualIrrigation(irrigations, sensor, new KafkaIrrigationRequestSender(kafka, json));
+        return new ManualIrrigation(irrigations, sensor, key, new KafkaIrrigationRequestSender(kafka, json, key));
     }
 
     /** stop() sale limpiamente del grupo de consumidores al apagar la aplicación. */
     @Bean(destroyMethod = "stop")
     StationCommandListener stationCommandListener(ConsumerFactory<String, String> consumerFactory,
-                                                  IrrigationController irrigations, JsonMapper json) {
-        return new StationCommandListener(consumerFactory, irrigations::execute, json);
+                                                  IrrigationController irrigations, JsonMapper json,
+                                                  EncryptionKey key) {
+        return new StationCommandListener(consumerFactory, irrigations::execute, json, key);
     }
 
     /**
@@ -93,7 +94,9 @@ class EngineConfiguration {
                             LeakSensor sensor, StationCommandListener commandListener,
                             ManualIrrigation manual, IrrigationController irrigations, EncryptionKey key) {
         return new MonitorLink(
-                new SocketMonitorConnection(monitorHost, monitorPort, sensor, key, irrigations::keyRevoked),
+                // Con la clave ya se puede enviar, cifrado, el final de un riego que cortó una caída.
+                new SocketMonitorConnection(monitorHost, monitorPort, sensor, key,
+                        irrigations::recoverInterruptedIrrigation, irrigations::keyRevoked),
                 station -> {
                     commandListener.listenFor(station.id());
                     manual.stationIdentified(station.id());
@@ -109,7 +112,6 @@ class EngineConfiguration {
     ApplicationRunner startEngine(LeakSensor sensor, IrrigationController irrigations, ManualIrrigation manual,
                                   MonitorLink link) {
         return arguments -> {
-            irrigations.recoverInterruptedIrrigation(); // por si el Engine se cayó durante un riego
             EngineConsole console = new EngineConsole(sensor, irrigations, manual,
                     new BufferedReader(new InputStreamReader(System.in)), System.out);
             Thread.ofPlatform().daemon().name("engine-console").start(console::run);

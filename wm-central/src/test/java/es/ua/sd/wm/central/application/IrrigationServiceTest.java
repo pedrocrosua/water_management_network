@@ -9,6 +9,8 @@ import es.ua.sd.wm.central.application.port.out.OperatorNotifier;
 import es.ua.sd.wm.central.application.port.out.OperatorRepository;
 import es.ua.sd.wm.central.application.port.out.StationCommandSender;
 import es.ua.sd.wm.central.application.port.out.StationRepository;
+import es.ua.sd.wm.central.domain.AuditAction;
+import es.ua.sd.wm.central.domain.AuditEvent;
 import es.ua.sd.wm.central.domain.IrrigationRecord;
 import es.ua.sd.wm.central.domain.Operator;
 import es.ua.sd.wm.central.domain.Station;
@@ -43,6 +45,7 @@ class IrrigationServiceTest {
     private final List<Telemetry> shownOnPanel = new CopyOnWriteArrayList<>();
     private final List<IrrigationRecord> savedIrrigations = new CopyOnWriteArrayList<>();
     private final InMemoryOngoingIrrigations ongoing = new InMemoryOngoingIrrigations();
+    private final InMemoryAudit audit = new InMemoryAudit();
     private StationRegistry registry;
     private IrrigationService service;
 
@@ -63,7 +66,7 @@ class IrrigationServiceTest {
         IrrigationProgressPublisher panel = shownOnPanel::add;
         IrrigationRepository irrigationRepository = savedIrrigations::add;
         return new IrrigationService(registry, operatorRepository, commandSender, notifier,
-                panel, irrigationRepository, ongoing, Duration.ofMillis(300));
+                List.of(panel), irrigationRepository, ongoing, new AuditLog(audit), Duration.ofMillis(300));
     }
 
     @AfterEach
@@ -83,6 +86,25 @@ class IrrigationServiceTest {
             assertThat(command.operatorId()).isEqualTo("FO-001");
             assertThat(command.limitSeconds()).isEqualTo(60);
         });
+    }
+
+    @Test
+    void theRequestAndItsDenialAreAuditedWithTheOperatorAndItsIp() {
+        service.request(request("R1", "FO-001", "WS-99").withSourceIp("88.1.2.3"));
+
+        assertThat(audit.events).extracting(AuditEvent::action)
+                .containsExactly(AuditAction.IRRIGATION_REQUESTED, AuditAction.IRRIGATION_DENIED);
+        assertThat(audit.events).allSatisfy(event -> {
+            assertThat(event.actor()).isEqualTo("FO-001");
+            assertThat(event.ip()).isEqualTo("88.1.2.3");
+        });
+    }
+
+    @Test
+    void aSourceIpThatIsNotAnIpIsNotSaved() {
+        service.request(request("R1", "FO-001", "WS-01").withSourceIp("x' OR 1=1"));
+
+        assertThat(audit.events.getFirst().ip()).isNull();
     }
 
     @Test

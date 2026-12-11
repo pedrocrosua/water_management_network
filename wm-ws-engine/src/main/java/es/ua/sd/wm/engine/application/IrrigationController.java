@@ -75,8 +75,9 @@ public class IrrigationController {
     }
 
     /**
-     * Al arrancar: si el Engine se cayó durante un riego, envía a WM_Central el estado final que
-     * dejó guardado (lo regado hasta el último segundo) y borra la copia.
+     * Al recibir la clave del Monitor: si el Engine se cayó durante un riego, envía a WM_Central el
+     * estado final que dejó guardado (lo regado hasta el último segundo) y borra la copia. No se hace
+     * al arrancar porque sin la clave no se puede cifrar el mensaje.
      */
     public synchronized void recoverInterruptedIrrigation() {
         Optional<Telemetry> saved = backup.load();
