@@ -14,10 +14,12 @@ public class CentralOrders {
 
     private final StationRegistry registry;
     private final IrrigationService irrigations;
+    private final StationAuthenticator authenticator;
 
-    public CentralOrders(StationRegistry registry, IrrigationService irrigations) {
+    public CentralOrders(StationRegistry registry, IrrigationService irrigations, StationAuthenticator authenticator) {
         this.registry = registry;
         this.irrigations = irrigations;
+        this.authenticator = authenticator;
     }
 
     /** CU-11: pide un riego igual que un operario, pero con origen CENTRAL y sin operario. */
@@ -69,6 +71,16 @@ public class CentralOrders {
             activated++;
         }
         return activated;
+    }
+
+    /**
+     * «Restaurar clave»: la estación pasa a naranja (si regaba, el riego se corta), su clave se
+     * borra y su Monitor tiene que volver a autenticarse para recibir una nueva.
+     */
+    public void revokeKey(String stationId) {
+        requireKnownStation(stationId);
+        irrigations.keyRevoked(stationId); // primero: la orden de parar aún va con la clave vieja
+        authenticator.revokeKey(stationId);
     }
 
     private void requireKnownStation(String stationId) {

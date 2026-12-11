@@ -1,13 +1,17 @@
 package es.ua.sd.wm.central.infrastructure.socket;
 
 import es.ua.sd.wm.central.application.AuditLog;
+import es.ua.sd.wm.central.application.AuthenticationResult;
 import es.ua.sd.wm.central.application.IrrigationService;
+import es.ua.sd.wm.central.application.StationAuthenticator;
 import es.ua.sd.wm.central.application.StationRegistry;
 import es.ua.sd.wm.central.domain.AuditAction;
 import es.ua.sd.wm.central.domain.Station;
 import es.ua.sd.wm.common.protocol.FrameChannel;
 import es.ua.sd.wm.common.protocol.MessageType;
 import es.ua.sd.wm.common.protocol.SocketMessage;
+import es.ua.sd.wm.common.security.DecryptionException;
+import es.ua.sd.wm.common.security.MessageCipher;
 import es.ua.sd.wm.common.validation.Validator;
 import java.io.IOException;
 import java.net.Socket;
@@ -21,9 +25,14 @@ import org.slf4j.LoggerFactory;
 /**
  * Conversación con un WM_WS_M conectado.
  *
- * <p>El primer mensaje tiene que ser AUTH. Después el Monitor envía HEALTH cada segundo; si no
- * llega nada durante un rato, el timeout de lectura del socket cierra la sesión. LEAK y
- * LEAK_CLEARED siempre se refieren a la estación que se autenticó en esta conexión.
+ * <p>El primer mensaje tiene que ser AUTH, en claro, con la prueba de que la estación tiene su
+ * authKey. Si la prueba es buena, WM_Central responde AUTH_OK con la clave de cifrado de la
+ * estación (cifrada con la authKey). Desde ese momento todos los mensajes, en los dos sentidos,
+ * van cifrados con esa clave; uno que no se pueda descifrar cierra la conexión.
+ *
+ * <p>Después el Monitor envía HEALTH cada segundo; si no llega nada durante un rato, el timeout
+ * de lectura del socket cierra la sesión. LEAK y LEAK_CLEARED siempre se refieren a la estación
+ * que se autenticó en esta conexión.
  *
  * <p>Los mensajes llegan por el hilo de entrega de FrameChannel. Si un mensaje no se puede
  * leer, se lanza una excepción y FrameChannel cierra la conexión.
@@ -35,6 +44,7 @@ final class MonitorSession {
     private final StationRegistry registry;
     private final IrrigationService irrigations;
     private final MonitorSessions sessions;
+    private final StationAuthenticator authenticator;
     private final AuditLog audit;
     private final String remoteAddress;
     // Solo la IP, para la auditoría.
@@ -45,16 +55,17 @@ final class MonitorSession {
     // FrameChannel empieza a leer en su constructor: puede llegar un mensaje antes de guardarlo.
     // Las respuestas esperan a este future.
     private final CompletableFuture<FrameChannel> channelReady = new CompletableFuture<>();
-
     // Los escribe el hilo de los mensajes; sendState los lee desde otros hilos.
     private volatile String claimedStationId;
+    private volatile String stationKey;
     private volatile boolean authenticated;
 
     MonitorSession(Socket socket, StationRegistry registry, IrrigationService irrigations,
-                   MonitorSessions sessions, AuditLog audit) throws IOException {
+                   MonitorSessions sessions, StationAuthenticator authenticator, AuditLog audit) throws IOException {
         this.registry = registry;
         this.irrigations = irrigations;
         this.sessions = sessions;
+        this.authenticator = authenticator;
         this.audit = audit;
         this.remoteAddress = socket.getRemoteSocketAddress().toString();
         this.remoteIp = socket.getInetAddress().getHostAddress();
@@ -64,8 +75,19 @@ final class MonitorSession {
 
     void sendState(Station station) {
         if (authenticated) {
-            reply(SocketMessage.of(MessageType.STATE, station.id(), station.state().name()));
+            replyEncrypted(SocketMessage.of(MessageType.STATE, station.id(), station.state().name()));
         }
+    }
+
+    /**
+     * Se ha revocado la clave: se avisa al Monitor con KEY_REVOKED (cifrado todavía con la clave
+     * vieja, que es la que tiene) y después se cierra la conexión.
+     */
+    void revokeKey() {
+        if (authenticated) {
+            replyEncrypted(SocketMessage.of(MessageType.KEY_REVOKED));
+        }
+        closeAfterReplies();
     }
 
     void close() {
@@ -73,16 +95,38 @@ final class MonitorSession {
     }
 
     private void handle(String text) {
-        SocketMessage message = SocketMessage.parse(text);
+        if (authenticated) {
+            handleEncrypted(text);
+        } else {
+            handleBeforeAuthentication(text);
+        }
+    }
 
-        if (!authenticated && message.type() != MessageType.AUTH) {
+    /** Antes de autenticarse solo vale AUTH, que es el único mensaje del Monitor que va en claro. */
+    private void handleBeforeAuthentication(String text) {
+        SocketMessage message = SocketMessage.parse(text);
+        if (message.type() != MessageType.AUTH) {
             log.warn("{} sent {} before authenticating; closing", remoteAddress, message.type());
             close();
             return;
         }
+        authenticate(message);
+    }
 
+    private void handleEncrypted(String text) {
+        SocketMessage message;
+        try {
+            message = SocketMessage.parse(MessageCipher.decrypt(text, stationKey));
+        } catch (DecryptionException | IllegalArgumentException invalid) {
+            // Un mensaje en claro, cifrado con otra clave o modificado por el camino: no es de la estación.
+            log.warn("Message from {} ({}) cannot be decrypted: {}. Closing", claimedStationId, remoteAddress,
+                    invalid.getMessage());
+            audit.record(claimedStationId, remoteIp, AuditAction.DECRYPT_FAILED,
+                    "Mensaje que no se puede descifrar con la clave de la estación; se cierra la conexión");
+            close();
+            return;
+        }
         switch (message.type()) {
-            case AUTH -> authenticate(message);
             case HEALTH -> log.debug("HEALTH from {}", claimedStationId);
             case LEAK -> {
                 log.warn("{} reports a LEAK", claimedStationId);
@@ -101,33 +145,46 @@ final class MonitorSession {
 
     private void authenticate(SocketMessage message) {
         String stationId;
-        String location;
+        String proof;
         try {
             stationId = message.field(0);
-            location = message.field(1);
+            proof = message.field(1);
             Validator.requireNonEmpty(stationId, "Station id");
-            Validator.requireNonEmpty(location, "Location");
+            Validator.requireNonEmpty(proof, "Proof");
         } catch (IllegalArgumentException invalid) {
             log.warn("Rejected AUTH from {}: {}", remoteAddress, invalid.getMessage());
-            reply(SocketMessage.of(MessageType.AUTH_KO, "Invalid AUTH message"));
+            rejectAndClose("Invalid AUTH message");
             return;
         }
-
+        AuthenticationResult result = authenticator.authenticate(stationId, proof, remoteIp);
+        if (!result.accepted()) {
+            log.warn("Rejected AUTH of {} from {}: {}", stationId, remoteAddress, result.reason());
+            rejectAndClose(result.reason());
+            return;
+        }
+        stationKey = result.stationKey();
         // Primero se registra esta sesión y después se cierra la anterior: así la anterior ya no
         // es la actual y, al cerrarse, no desconecta la estación.
         claimedStationId = stationId;
         MonitorSession previous = sessions.register(stationId, this);
-        if (previous != null && previous != this) { // es this si llega otro AUTH por la misma conexión
+        if (previous != null) {
             log.info("{} reconnected; closing its previous session", stationId);
             previous.close();
         }
-
-        Station station = irrigations.monitorConnected(stationId, location);
-        reply(SocketMessage.of(MessageType.AUTH_OK, station.id(), station.state().name()));
+        Station station = irrigations.monitorConnected(stationId);
+        // AUTH_OK va en claro (la estación aún no tiene su clave); la clave viaja cifrada con la authKey.
+        replyInClear(SocketMessage.of(MessageType.AUTH_OK, station.id(), station.state().name(),
+                result.encryptedStationKey()));
         // Después de AUTH_OK: así se descarta el STATE que publica connect(), y el Monitor
         // recibe primero AUTH_OK y una sola vez.
         authenticated = true;
-        log.info("{} ({}) authenticated -> {}", stationId, location, station.state());
+        log.info("{} authenticated from {} -> {}", stationId, remoteAddress, station.state());
+    }
+
+    /** AUTH_KO y se cierra: cada nuevo intento necesita una conexión nueva. */
+    private void rejectAndClose(String reason) {
+        replyInClear(SocketMessage.of(MessageType.AUTH_KO, reason));
+        closeAfterReplies();
     }
 
     private void onClosed() {
@@ -141,20 +198,39 @@ final class MonitorSession {
         }
     }
 
-    private void reply(SocketMessage message) {
+    /** AUTH_OK y AUTH_KO van en claro: la estación todavía no tiene su clave. */
+    private void replyInClear(SocketMessage message) {
+        queue(message.type(), message.format());
+    }
+
+    /** El resto va cifrado. Se cifra ya, con la clave de este momento, aunque se envíe después. */
+    private void replyEncrypted(SocketMessage message) {
+        queue(message.type(), MessageCipher.encrypt(message.format(), stationKey));
+    }
+
+    private void queue(MessageType type, String text) {
         try {
-            outbox.execute(() -> send(message));
+            outbox.execute(() -> send(type, text));
         } catch (RejectedExecutionException sessionAlreadyClosed) {
             // Nada que hacer: el Monitor ya no está.
         }
     }
 
-    private void send(SocketMessage message) {
+    /** Cierra la conexión cuando ya han salido las respuestas pendientes. */
+    private void closeAfterReplies() {
         try {
-            channelReady.join().send(message.format());
+            outbox.execute(this::close);
+        } catch (RejectedExecutionException sessionAlreadyClosed) {
+            close();
+        }
+    }
+
+    private void send(MessageType type, String text) {
+        try {
+            channelReady.join().send(text);
         } catch (IOException failed) {
             // FrameChannel se cierra solo al fallar, y eso llama a onClosed().
-            log.warn("Could not send {} to {}: {}", message.type(), claimedStationId, failed.getMessage());
+            log.warn("Could not send {} to {}: {}", type, claimedStationId, failed.getMessage());
         }
     }
 }

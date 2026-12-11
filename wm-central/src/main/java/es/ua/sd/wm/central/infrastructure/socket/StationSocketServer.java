@@ -2,6 +2,7 @@ package es.ua.sd.wm.central.infrastructure.socket;
 
 import es.ua.sd.wm.central.application.AuditLog;
 import es.ua.sd.wm.central.application.IrrigationService;
+import es.ua.sd.wm.central.application.StationAuthenticator;
 import es.ua.sd.wm.central.application.StationRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -30,16 +31,19 @@ public class StationSocketServer implements SmartLifecycle {
     private final StationRegistry registry;
     private final IrrigationService irrigations;
     private final MonitorSessions sessions;
+    private final StationAuthenticator authenticator;
     private final AuditLog audit;
     private final int configuredPort;
 
     private volatile ServerSocket serverSocket;
 
     StationSocketServer(StationRegistry registry, IrrigationService irrigations, MonitorSessions sessions,
-                        AuditLog audit, @Value("${socket.port}") int configuredPort) {
+                        StationAuthenticator authenticator, AuditLog audit,
+                        @Value("${socket.port}") int configuredPort) {
         this.registry = registry;
         this.irrigations = irrigations;
         this.sessions = sessions;
+        this.authenticator = authenticator;
         this.audit = audit;
         this.configuredPort = configuredPort;
     }
@@ -82,7 +86,7 @@ public class StationSocketServer implements SmartLifecycle {
                 socket.setSoTimeout(SILENCE_TIMEOUT_MILLIS);
                 // No se guarda: la sesión vive en los hilos de su FrameChannel y, tras el AUTH,
                 // queda registrada en MonitorSessions.
-                new MonitorSession(socket, registry, irrigations, sessions, audit);
+                new MonitorSession(socket, registry, irrigations, sessions, authenticator, audit);
             } catch (IOException exception) {
                 if (isRunning()) {
                     log.warn("Could not accept a connection: {}", exception.getMessage());

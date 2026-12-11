@@ -49,7 +49,8 @@ class IrrigationServiceTest {
     @BeforeEach
     void createService() {
         registry = new StationRegistry(new InMemoryStations(), List.of());
-        registry.connect("WS-01", "Canalejas");
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
         operators.put("FO-001", new Operator("FO-001", "Ana", true));
         service = newService();
     }
@@ -276,7 +277,8 @@ class IrrigationServiceTest {
 
     @Test
     void leakInAnotherStationDoesNotStopThisIrrigation() {
-        registry.connect("WS-02", "Abril");
+        registry.register("WS-02", "Abril");
+        registry.connect("WS-02");
         startIrrigation("R1");
 
         service.leakReported("WS-02");
@@ -361,7 +363,7 @@ class IrrigationServiceTest {
         // Reinicio: las estaciones quedan desconectadas y otro servicio usa la misma base de datos.
         registry.disconnect("WS-01");
         IrrigationService restarted = newService();
-        Station station = restarted.monitorConnected("WS-01", "Canalejas");
+        Station station = restarted.monitorConnected("WS-01");
         restarted.irrigationEnded(new IrrigationEnded("R1", "WS-01", "FO-001", 9.5, 30, EndReason.TIME_LIMIT));
         restarted.stop();
 

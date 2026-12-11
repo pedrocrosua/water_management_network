@@ -43,6 +43,14 @@ CREATE TABLE IF NOT EXISTS station_credentials (
     registered_at TEXT NOT NULL
 );
 
+-- Clave de cifrado de cada estación (Release 2): se crea al autenticarse y se reutiliza hasta que
+-- se revoca con «Restaurar clave» o la estación se da de baja.
+CREATE TABLE IF NOT EXISTS station_keys (
+    station_id     TEXT PRIMARY KEY,
+    encryption_key TEXT NOT NULL, -- AES-256 en Base64
+    created_at     TEXT NOT NULL
+);
+
 -- Auditoría (Release 2): un evento de seguridad o de operación por fila.
 CREATE TABLE IF NOT EXISTS audit_log (
     id     INTEGER PRIMARY KEY AUTOINCREMENT,

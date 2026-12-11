@@ -52,12 +52,13 @@ public class StationRegistry {
         return Optional.ofNullable(stationsById.get(stationId));
     }
 
-    /** Un Monitor se ha autenticado. Una estación desconocida se registra con la ubicación que envía. */
-    public Station connect(String stationId, String location) {
-        return change(stationId, current -> {
-            Station station = current != null ? current.locatedAt(location) : Station.register(stationId, location);
-            return station.connected();
-        });
+    /** Un Monitor se ha autenticado. La estación existe desde su alta en WM_Registry. */
+    public Station connect(String stationId) {
+        Station station = changeExisting(stationId, Station::connected);
+        if (station == null) {
+            throw new IllegalStateException("Station " + stationId + " is not registered");
+        }
+        return station;
     }
 
     /** Alta en WM_Registry: crea la estación (desconectada) o actualiza su ubicación si ya existía. */
@@ -94,6 +95,11 @@ public class StationRegistry {
     /** WM_Central bloquea la estación. El bloqueo se guarda y sigue tras reiniciar. */
     public void block(String stationId) {
         changeExisting(stationId, Station::blocked);
+    }
+
+    /** WM_Central revoca la clave de la estación: naranja hasta que se vuelva a autenticar. */
+    public void revokeKey(String stationId) {
+        changeExisting(stationId, Station::revoked);
     }
 
     /** WM_Central vuelve a activar la estación. */

@@ -3,10 +3,13 @@ package es.ua.sd.wm.central.infrastructure.config;
 import es.ua.sd.wm.central.application.AuditLog;
 import es.ua.sd.wm.central.application.CentralOrders;
 import es.ua.sd.wm.central.application.IrrigationService;
+import es.ua.sd.wm.central.application.StationAuthenticator;
 import es.ua.sd.wm.central.application.StationRegistrations;
 import es.ua.sd.wm.central.application.StationRegistry;
 import es.ua.sd.wm.central.application.port.out.AuditRepository;
 import es.ua.sd.wm.central.application.port.out.CredentialRepository;
+import es.ua.sd.wm.central.application.port.out.StationConnections;
+import es.ua.sd.wm.central.application.port.out.StationKeyRepository;
 import es.ua.sd.wm.central.application.port.out.IrrigationProgressPublisher;
 import es.ua.sd.wm.central.application.port.out.IrrigationRepository;
 import es.ua.sd.wm.central.application.port.out.OngoingIrrigationRepository;
@@ -15,6 +18,7 @@ import es.ua.sd.wm.central.application.port.out.OperatorRepository;
 import es.ua.sd.wm.central.application.port.out.StationChangePublisher;
 import es.ua.sd.wm.central.application.port.out.StationCommandSender;
 import es.ua.sd.wm.central.application.port.out.StationRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -51,13 +55,21 @@ class ApplicationConfiguration {
     }
 
     @Bean
-    StationRegistrations stationRegistrations(CredentialRepository credentials, StationRegistry registry,
+    StationRegistrations stationRegistrations(CredentialRepository credentials, StationKeyRepository keys,
+                                              StationConnections connections, StationRegistry registry,
                                               AuditLog audit) {
-        return new StationRegistrations(credentials, registry, audit);
+        return new StationRegistrations(credentials, keys, connections, registry, audit);
     }
 
     @Bean
-    CentralOrders centralOrders(StationRegistry registry, IrrigationService irrigations) {
-        return new CentralOrders(registry, irrigations);
+    StationAuthenticator stationAuthenticator(CredentialRepository credentials, StationKeyRepository keys,
+                                              StationConnections connections, AuditLog audit) {
+        return new StationAuthenticator(credentials, keys, connections, audit, Clock.systemUTC());
+    }
+
+    @Bean
+    CentralOrders centralOrders(StationRegistry registry, IrrigationService irrigations,
+                                StationAuthenticator authenticator) {
+        return new CentralOrders(registry, irrigations, authenticator);
     }
 }

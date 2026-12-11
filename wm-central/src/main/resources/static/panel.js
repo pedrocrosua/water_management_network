@@ -33,8 +33,19 @@ function showStation(station) {
     card.replaceChildren(
         textElement('h2', station.id),
         textElement('p', station.location),
-        textElement('p', STATE_LABELS[station.state], 'state-label'),
+        textElement('p', stateLabel(station), 'state-label'),
         orderButtons(station));
+}
+
+// El estado y, si está en naranja, el motivo.
+function stateLabel(station) {
+    let label = STATE_LABELS[station.state];
+    if (station.state === 'OUT_OF_SERVICE' && station.keyRevoked) {
+        label += ' (clave revocada)';
+    } else if (station.state === 'OUT_OF_SERVICE' && station.outOfService) {
+        label += ' (bloqueada)';
+    }
+    return label;
 }
 
 // Botones de cada tarjeta. Solo se pueden pulsar los que tienen sentido en el estado actual.
@@ -44,7 +55,8 @@ function orderButtons(station) {
     buttons.append(
         orderButton('Regar', 'irrigate', station.id, station.state !== 'AVAILABLE'),
         orderButton('Bloquear', 'block', station.id, station.outOfService),
-        orderButton('Activar', 'activate', station.id, !station.outOfService));
+        orderButton('Activar', 'activate', station.id, !station.outOfService),
+        orderButton('Restaurar clave', 'revoke-key', station.id, false));
     return buttons;
 }
 

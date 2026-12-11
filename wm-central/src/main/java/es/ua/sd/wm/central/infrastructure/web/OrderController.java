@@ -64,6 +64,17 @@ class OrderController {
         return stationId + " activada";
     }
 
+    /**
+     * «Restaurar clave»: WM_Central revoca la clave de la estación, que queda en naranja hasta que
+     * su Monitor se vuelva a autenticar y reciba una nueva.
+     */
+    @PostMapping("/revoke-key")
+    String revokeKey(@RequestParam String stationId, HttpServletRequest request) {
+        orders.revokeKey(stationId);
+        audit.record(PANEL, ClientIp.of(request), AuditAction.KEY_REVOKED, stationId);
+        return "Clave de " + stationId + " revocada: tiene que volver a autenticarse";
+    }
+
     /** Estación desconocida o segundos no válidos: 400 con el motivo. */
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<String> rejectOrder(IllegalArgumentException error) {

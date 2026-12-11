@@ -1,6 +1,8 @@
 package es.ua.sd.wm.central.application;
 
 import es.ua.sd.wm.central.application.port.out.CredentialRepository;
+import es.ua.sd.wm.central.application.port.out.StationConnections;
+import es.ua.sd.wm.central.application.port.out.StationKeyRepository;
 import es.ua.sd.wm.central.domain.AuditAction;
 import es.ua.sd.wm.central.domain.StationCredentials;
 import es.ua.sd.wm.common.model.RegistrationResult;
@@ -21,11 +23,16 @@ import java.util.Optional;
 public class StationRegistrations {
 
     private final CredentialRepository credentials;
+    private final StationKeyRepository keys;
+    private final StationConnections connections;
     private final StationRegistry stations;
     private final AuditLog audit;
 
-    public StationRegistrations(CredentialRepository credentials, StationRegistry stations, AuditLog audit) {
+    public StationRegistrations(CredentialRepository credentials, StationKeyRepository keys,
+                                StationConnections connections, StationRegistry stations, AuditLog audit) {
         this.credentials = credentials;
+        this.keys = keys;
+        this.connections = connections;
         this.stations = stations;
         this.audit = audit;
     }
@@ -44,8 +51,8 @@ public class StationRegistrations {
             audit.record(stationId, ip, AuditAction.ACCESS_DENIED, "Alta rechazada: la estación ya estaba registrada");
             return RegistrationResult.ALREADY_REGISTERED;
         }
-        credentials.save(new StationCredentials(stationId, authKey, Instant.now().toString()));
         stations.register(stationId, location);
+        credentials.save(new StationCredentials(stationId, authKey, Instant.now().toString()));
         audit.record(stationId, ip, AuditAction.REGISTERED, "Ubicación: " + location);
         return RegistrationResult.REGISTERED;
     }
@@ -65,6 +72,8 @@ public class StationRegistrations {
             return UnregistrationResult.WRONG_KEY;
         }
         credentials.delete(stationId);
+        keys.delete(stationId); // su clave de cifrado deja de valer
+        connections.unregistered(stationId); // si su Monitor estaba conectado, se le echa
         audit.record(stationId, ip, AuditAction.UNREGISTERED, null);
         return UnregistrationResult.UNREGISTERED;
     }

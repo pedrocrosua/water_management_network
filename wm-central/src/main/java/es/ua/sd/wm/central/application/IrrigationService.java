@@ -187,8 +187,8 @@ public class IrrigationService {
      * El Monitor de la estación se conecta. Si WM_Central se reinició con un riego en marcha en
      * esa estación, la estación sigue regando.
      */
-    public synchronized Station monitorConnected(String stationId, String location) {
-        Station station = registry.connect(stationId, location);
+    public synchronized Station monitorConnected(String stationId) {
+        Station station = registry.connect(stationId);
         if (ongoingByStation.containsKey(stationId)) {
             station = registry.startIrrigation(stationId).orElseThrow();
         }
@@ -208,6 +208,12 @@ public class IrrigationService {
     public synchronized void stationBlocked(String stationId) {
         registry.block(stationId);
         cutOngoingIrrigation(stationId, EndReason.BLOCKED);
+    }
+
+    /** «Restaurar clave»: la estación pasa a naranja y, si estaba regando, el riego se corta. */
+    public synchronized void keyRevoked(String stationId) {
+        registry.revokeKey(stationId);
+        cutOngoingIrrigation(stationId, EndReason.KEY_REVOKED);
     }
 
     /** Para el temporizador al apagar WM_Central. */

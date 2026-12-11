@@ -13,6 +13,8 @@ import es.ua.sd.wm.common.event.StationCommand;
 import es.ua.sd.wm.common.model.EndReason;
 import es.ua.sd.wm.common.model.IrrigationSource;
 import es.ua.sd.wm.common.model.StationState;
+import es.ua.sd.wm.common.security.MessageCipher;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +29,8 @@ class CentralOrdersTest {
 
     private final List<StationCommand> sentCommands = new CopyOnWriteArrayList<>();
     private final List<IrrigationRecord> savedIrrigations = new CopyOnWriteArrayList<>();
+    private final InMemoryStationKeys keys = new InMemoryStationKeys();
+    private final RecordingConnections connections = new RecordingConnections();
     private StationRegistry registry;
     private IrrigationService irrigations;
     private CentralOrders orders;
@@ -34,13 +38,17 @@ class CentralOrdersTest {
     @BeforeEach
     void createOrders() {
         registry = new StationRegistry(new InMemoryStations(), List.of());
-        registry.connect("WS-01", "Canalejas");
-        registry.connect("WS-02", "Abril");
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
+        registry.register("WS-02", "Abril");
+        registry.connect("WS-02");
         // Las órdenes de Central no llevan operario: no hace falta ni buscarlo ni avisarle.
         irrigations = new IrrigationService(registry, id -> Optional.empty(), sentCommands::add,
                 notification -> { }, telemetry -> { }, savedIrrigations::add, new InMemoryOngoingIrrigations(),
                 Duration.ofSeconds(5));
-        orders = new CentralOrders(registry, irrigations);
+        StationAuthenticator authenticator = new StationAuthenticator(new InMemoryCredentials(), keys, connections,
+                new AuditLog(new InMemoryAudit()), Clock.systemUTC());
+        orders = new CentralOrders(registry, irrigations, authenticator);
     }
 
     @AfterEach
@@ -85,6 +93,23 @@ class CentralOrdersTest {
 
         assertThat(orders.activateAll()).isEqualTo(2);
         assertThat(registry.findAll()).extracting(Station::state).containsOnly(StationState.AVAILABLE);
+    }
+
+    @Test
+    void revokingTheKeyCutsTheIrrigationAndLeavesTheStationOrange() {
+        keys.save("WS-01", MessageCipher.newKey());
+        orders.irrigate("WS-01", 30);
+        StationCommand start = sentCommands.getFirst();
+        irrigations.commandAnswered(new CommandAck(start.requestId(), "WS-01", CommandType.START, true, null));
+
+        orders.revokeKey("WS-01");
+
+        assertThat(sentCommands.getLast().type()).isEqualTo(CommandType.STOP);
+        assertThat(savedIrrigations).singleElement()
+                .extracting(IrrigationRecord::endReason).isEqualTo(EndReason.KEY_REVOKED);
+        assertThat(registry.find("WS-01").orElseThrow().state()).isEqualTo(StationState.OUT_OF_SERVICE);
+        assertThat(keys.stored).doesNotContainKey("WS-01");
+        assertThat(connections.revoked).containsExactly("WS-01");
     }
 
     @Test

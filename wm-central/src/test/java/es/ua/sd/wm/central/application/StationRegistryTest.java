@@ -1,6 +1,7 @@
 package es.ua.sd.wm.central.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import es.ua.sd.wm.central.application.port.out.StationChangePublisher;
 import es.ua.sd.wm.central.application.port.out.StationRepository;
@@ -65,7 +66,7 @@ class StationRegistryTest {
         repository.save(new Station("WS-01", "Canalejas", StationState.DISCONNECTED, false));
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
 
-        Station station = registry.connect("WS-01", "Canalejas");
+        Station station = registry.connect("WS-01");
 
         assertThat(station.state()).isEqualTo(StationState.AVAILABLE);
         assertThat(repository.stations.get("WS-01").state()).isEqualTo(StationState.AVAILABLE);
@@ -76,23 +77,42 @@ class StationRegistryTest {
         repository.save(new Station("WS-01", "Canalejas", StationState.DISCONNECTED, true));
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
 
-        assertThat(registry.connect("WS-01", "Canalejas").state()).isEqualTo(StationState.OUT_OF_SERVICE);
+        assertThat(registry.connect("WS-01").state()).isEqualTo(StationState.OUT_OF_SERVICE);
     }
 
     @Test
-    void unknownStationThatConnectsIsRegistered() {
+    void onlyRegisteredStationsCanConnect() {
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
 
-        registry.connect("WS-09", "New park");
+        assertThrows(IllegalStateException.class, () -> registry.connect("WS-09"));
 
+        registry.register("WS-09", "New park");
         assertThat(repository.stations.get("WS-09"))
-                .isEqualTo(new Station("WS-09", "New park", StationState.AVAILABLE, false));
+                .isEqualTo(new Station("WS-09", "New park", StationState.DISCONNECTED, false));
+        assertThat(registry.connect("WS-09").state()).isEqualTo(StationState.AVAILABLE);
+    }
+
+    @Test
+    void revokedKeyKeepsTheStationOutOfServiceUntilItAuthenticatesAgain() {
+        StationRegistry registry = new StationRegistry(repository, List.of(publisher));
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
+
+        registry.revokeKey("WS-01");
+        assertThat(registry.find("WS-01").orElseThrow().state()).isEqualTo(StationState.OUT_OF_SERVICE);
+
+        registry.activate("WS-01"); // activarla no basta: le falta la clave
+        assertThat(registry.find("WS-01").orElseThrow().state()).isEqualTo(StationState.OUT_OF_SERVICE);
+
+        registry.connect("WS-01"); // su Monitor se vuelve a autenticar y recibe una clave nueva
+        assertThat(registry.find("WS-01").orElseThrow().state()).isEqualTo(StationState.AVAILABLE);
     }
 
     @Test
     void disconnectedStationIsShownAsDisconnectedAndAnnounced() {
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
-        registry.connect("WS-01", "Canalejas");
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
 
         registry.disconnect("WS-01");
 
@@ -113,7 +133,8 @@ class StationRegistryTest {
     @Test
     void reportedLeakTurnsTheStationRedAndIsAnnounced() {
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
-        registry.connect("WS-01", "Canalejas");
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
 
         registry.reportLeak("WS-01");
 
@@ -124,7 +145,8 @@ class StationRegistryTest {
     @Test
     void clearedLeakMakesTheStationAvailableAgain() {
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
-        registry.connect("WS-01", "Canalejas");
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
         registry.reportLeak("WS-01");
 
         registry.clearLeak("WS-01");
@@ -136,7 +158,8 @@ class StationRegistryTest {
     void clearedLeakOnABlockedStationLeavesItOutOfService() {
         repository.save(new Station("WS-01", "Canalejas", StationState.DISCONNECTED, true));
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
-        registry.connect("WS-01", "Canalejas");
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
         registry.reportLeak("WS-01");
 
         registry.clearLeak("WS-01");
@@ -147,7 +170,8 @@ class StationRegistryTest {
     @Test
     void clearingWithoutALeakChangesNothing() {
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
-        registry.connect("WS-01", "Canalejas");
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
 
         registry.clearLeak("WS-01");
 
@@ -157,7 +181,8 @@ class StationRegistryTest {
     @Test
     void blockedStationTurnsOrangeAndTheOrderIsSaved() {
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
-        registry.connect("WS-01", "Canalejas");
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
 
         registry.block("WS-01");
 
@@ -169,7 +194,8 @@ class StationRegistryTest {
     @Test
     void activatedStationTurnsGreenAgain() {
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
-        registry.connect("WS-01", "Canalejas");
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
         registry.block("WS-01");
 
         registry.activate("WS-01");
@@ -181,19 +207,21 @@ class StationRegistryTest {
     @Test
     void blockedDisconnectedStationStaysGreyUntilItConnects() {
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
-        registry.connect("WS-01", "Canalejas");
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
         registry.disconnect("WS-01");
 
         registry.block("WS-01");
 
         assertThat(registry.find("WS-01").orElseThrow().state()).isEqualTo(StationState.DISCONNECTED);
-        assertThat(registry.connect("WS-01", "Canalejas").state()).isEqualTo(StationState.OUT_OF_SERVICE);
+        assertThat(registry.connect("WS-01").state()).isEqualTo(StationState.OUT_OF_SERVICE);
     }
 
     @Test
     void blockedLeakingStationStaysRedUntilTheLeakIsFixed() {
         StationRegistry registry = new StationRegistry(repository, List.of(publisher));
-        registry.connect("WS-01", "Canalejas");
+        registry.register("WS-01", "Canalejas");
+        registry.connect("WS-01");
         registry.reportLeak("WS-01");
 
         registry.block("WS-01");

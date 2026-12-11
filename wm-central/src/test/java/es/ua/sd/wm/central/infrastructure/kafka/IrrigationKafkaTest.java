@@ -89,7 +89,8 @@ class IrrigationKafkaTest {
 
     @Test
     void irrigationIsAuthorizedAndItsEndIsSavedAndSummarized() {
-        registry.connect("WS-01", "Parque de Canalejas");
+        registry.register("WS-01", "Parque de Canalejas");
+        registry.connect("WS-01");
 
         producer.send(new ProducerRecord<>(Topics.IRRIGATION_REQUESTS, "WS-01", """
                 {"requestId":"R1","source":"OPERATOR","operatorId":"FO-001","stationId":"WS-01","limitSeconds":60}
@@ -115,7 +116,8 @@ class IrrigationKafkaTest {
 
     @Test
     void requestFromAnUnknownOperatorIsDenied() {
-        registry.connect("WS-02", "Jardines de Abril");
+        registry.register("WS-02", "Jardines de Abril");
+        registry.connect("WS-02");
 
         producer.send(new ProducerRecord<>(Topics.IRRIGATION_REQUESTS, "WS-02", """
                 {"requestId":"R2","source":"OPERATOR","operatorId":"FO-404","stationId":"WS-02","limitSeconds":30}

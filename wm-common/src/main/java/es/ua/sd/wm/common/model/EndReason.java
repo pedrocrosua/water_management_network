@@ -16,5 +16,8 @@ public enum EndReason {
     BLOCKED,
 
     /** La estación perdió la conexión con WM_Central. */
-    DISCONNECTED
+    DISCONNECTED,
+
+    /** WM_Central revocó la clave de la estación ("Restaurar clave"). */
+    KEY_REVOKED
 }
