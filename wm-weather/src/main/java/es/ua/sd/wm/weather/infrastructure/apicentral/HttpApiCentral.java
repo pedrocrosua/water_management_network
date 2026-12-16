@@ -80,11 +80,25 @@ public class HttpApiCentral implements ApiCentral {
         if (status == 200 || status == 204) {
             return;
         }
-        throw switch (status) {
-            case 401 -> new ApiCentralException("API_Central rejected the token: check the TOKEN= line", false);
-            case 404 -> new ApiCentralException("WM_Central does not know this station", false);
-            case 503 -> new ApiCentralException("WM_Central is not available", true);
-            default -> new ApiCentralException("API_Central answered " + status, status >= 500);
-        };
+        throw errorFor(status, response.body());
+    }
+
+    /** Traduce una respuesta de error de API_Central (código y cuerpo) a un problema de WM_W. */
+    static ApiCentralException errorFor(int status, String body) {
+        if (status == 404) {
+            // WM_Central contesta "Unknown station ..." y API_Central lo reenvía. Cualquier otro 404
+            // viene de fuera: por ejemplo, Railway cuando API_Central no tiene ningún despliegue.
+            if (body != null && body.startsWith("Unknown station")) {
+                return new ApiCentralException("WM_Central does not know this station", false);
+            }
+            return new ApiCentralException("API_Central does not answer (HTTP 404)", true);
+        }
+        if (status == 401) {
+            return new ApiCentralException("API_Central rejected the token: check the TOKEN= line", false);
+        }
+        if (status == 503) {
+            return new ApiCentralException("WM_Central is not available", true);
+        }
+        return new ApiCentralException("API_Central answered " + status, status >= 500);
     }
 }
