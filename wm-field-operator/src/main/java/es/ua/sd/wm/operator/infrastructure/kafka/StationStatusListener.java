@@ -17,6 +17,10 @@ import tools.jackson.databind.json.JsonMapper;
  * (offset 0 de sus tres particiones, creadas por WM_Central), así que el tablero muestra el
  * último estado de cada estación aunque WM_FO estuviera apagado cuando cambió.
  *
+ * <p>Kafka borra los mensajes de más de 7 días, así que el offset 0 puede no existir ya. Con
+ * "earliest", en ese caso empieza por el mensaje más antiguo que conserva (con "latest", el valor
+ * general de WM_FO, saltaría al final y el tablero se quedaría vacío).
+ *
  * <p>Tiene su propio grupo: lee particiones fijas en lugar de unirse a un grupo, y Kafka rechaza
  * sus offsets en un grupo que ya tiene miembros (los otros listeners, en "fo-FO-001").
  */
@@ -36,7 +40,8 @@ class StationStatusListener {
     @KafkaListener(groupId = "fo-${operator.id}-board", topicPartitions = @TopicPartition(
             topic = Topics.STATION_STATUS,
             partitions = "0-2", // las 3 que crea WM_Central (PARTITIONS en su KafkaTopics)
-            partitionOffsets = @PartitionOffset(partition = "*", initialOffset = "0")))
+            partitionOffsets = @PartitionOffset(partition = "*", initialOffset = "0")),
+            properties = "auto.offset.reset=earliest")
     void receive(String message) {
         try {
             board.update(json.readValue(message, StationStatus.class));
