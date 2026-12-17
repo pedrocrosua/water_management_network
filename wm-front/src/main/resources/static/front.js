@@ -19,7 +19,7 @@ const REASON_LABELS = {
 };
 
 // Acciones de la auditoría que son errores o intentos rechazados: se ven en rojo.
-const ERROR_ACTIONS = ['AUTH_FAILED', 'DECRYPT_FAILED', 'ACCESS_DENIED', 'IRRIGATION_DENIED', 'LEAK'];
+const ERROR_ACTIONS = ['AUTH_FAILED', 'DECRYPT_FAILED', 'ACCESS_DENIED', 'IRRIGATION_DENIED', 'LEAK', 'ERROR'];
 
 const connectionText = document.getElementById('connection');
 const content = document.getElementById('content');
