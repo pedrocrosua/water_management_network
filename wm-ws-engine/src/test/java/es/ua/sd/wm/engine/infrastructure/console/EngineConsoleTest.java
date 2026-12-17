@@ -100,8 +100,41 @@ class EngineConsoleTest {
         assertThat(screen.toString()).contains("Seconds must be a positive whole number");
     }
 
+    @Test
+    void optionFiveSimulatesAWrongKeyAndOptionSixRestoresTheRightOne() {
+        type("5\n");
+
+        assertThat(key.current()).isNotEqualTo("station-key");
+        assertThat(screen.toString()).contains("The Engine now uses a wrong key");
+
+        type("6\n");
+
+        assertThat(key.current()).isEqualTo("station-key");
+        assertThat(screen.toString()).contains("The Engine uses the right key again");
+    }
+
+    @Test
+    void optionFiveIsRefusedWhileIrrigating() {
+        irrigations.execute(new StationCommand("R1", CommandType.START, "WS-01", "FO-001", 60, null));
+
+        type("5\n3\n");
+
+        assertThat(key.current()).isEqualTo("station-key");
+        assertThat(screen.toString()).contains("Not while irrigating");
+    }
+
+    @Test
+    void optionFiveWithoutAKeySaysSo() {
+        key.forget();
+
+        type("5\n");
+
+        assertThat(key.current()).isNull();
+        assertThat(screen.toString()).contains("The Engine has no key yet");
+    }
+
     private void type(String lines) {
-        new EngineConsole(sensor, irrigations, manual,
+        new EngineConsole(sensor, irrigations, manual, key,
                 new BufferedReader(new StringReader(lines)), new PrintStream(screen)).run();
     }
 }

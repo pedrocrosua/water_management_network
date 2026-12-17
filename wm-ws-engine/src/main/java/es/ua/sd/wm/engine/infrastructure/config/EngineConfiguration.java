@@ -110,9 +110,9 @@ class EngineConfiguration {
     /** El menú va en su propio hilo; el bucle de conexión mantiene vivo el hilo principal. */
     @Bean
     ApplicationRunner startEngine(LeakSensor sensor, IrrigationController irrigations, ManualIrrigation manual,
-                                  MonitorLink link) {
+                                  EncryptionKey key, MonitorLink link) {
         return arguments -> {
-            EngineConsole console = new EngineConsole(sensor, irrigations, manual,
+            EngineConsole console = new EngineConsole(sensor, irrigations, manual, key,
                     new BufferedReader(new InputStreamReader(System.in)), System.out);
             Thread.ofPlatform().daemon().name("engine-console").start(console::run);
             link.run();

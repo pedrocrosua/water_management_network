@@ -85,7 +85,8 @@ public class StationCommandListener {
         try {
             text = MessageCipher.decrypt(record.value(), stationKey);
         } catch (DecryptionException wrongKeyOrModified) {
-            log.warn("Ignored an order that cannot be decrypted with the station key");
+            log.warn(">>> Messages from WM_Central cannot be understood: ignored an order that cannot be decrypted"
+                    + " with the station key");
             return;
         }
         StationCommand command;

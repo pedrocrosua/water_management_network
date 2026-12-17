@@ -63,6 +63,10 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
     registra como `DECRYPT_FAILED` y la tarjeta del panel muestra "Imposible conectar con WS X.
     Mensajes no comprensibles". El aviso desaparece cuando Central vuelve a descifrar un mensaje
     suyo de Kafka o cuando la estación se autentica de nuevo y recibe la clave buena.
+  - Para probarlo, el menú del Engine tiene la opción `5`, que cambia su clave por una inventada
+    (solo en ese extremo; no se puede durante un riego), y la opción `6`, que recupera la buena.
+    Con la clave errónea, Central ignora las peticiones del Engine y el Engine muestra "Messages
+    from WM_Central cannot be understood" al recibir una orden; con la `6` todo vuelve a funcionar.
 - Código: `MonitorLink`, `StationMonitor`, `MonitorSession`, `StationAuthenticator`, `StationRegistry.connect`.
 
 **CU-02 · Vigilar la salud de una estación**
