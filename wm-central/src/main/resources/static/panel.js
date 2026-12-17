@@ -34,8 +34,13 @@ function showStation(station) {
     card.replaceChildren(
         textElement('h2', station.id),
         textElement('p', station.location),
-        textElement('p', stateLabel(station), 'state-label'),
-        orderButtons(station));
+        textElement('p', stateLabel(station), 'state-label'));
+    if (station.unreadableMessages) {
+        // Central no puede descifrar sus mensajes: su clave no coincide con la de la estación.
+        card.append(textElement('p', 'Imposible conectar con ' + station.id + '. Mensajes no comprensibles',
+            'unreadable'));
+    }
+    card.append(orderButtons(station));
 }
 
 // El estado y, si está en naranja, el motivo.

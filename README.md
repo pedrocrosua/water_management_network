@@ -59,6 +59,10 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
   - Si el Monitor no entiende un mensaje de Central (cifrado con otra clave o modificado por el
     camino), muestra "Messages from WM_Central cannot be understood", cierra la conexión y
     vuelve a conectar.
+  - Si Central no puede descifrar un mensaje de la estación, por el socket o por Kafka, lo
+    registra como `DECRYPT_FAILED` y la tarjeta del panel muestra "Imposible conectar con WS X.
+    Mensajes no comprensibles". El aviso desaparece cuando Central vuelve a descifrar un mensaje
+    suyo de Kafka o cuando la estación se autentica de nuevo y recibe la clave buena.
 - Código: `MonitorLink`, `StationMonitor`, `MonitorSession`, `StationAuthenticator`, `StationRegistry.connect`.
 
 **CU-02 · Vigilar la salud de una estación**

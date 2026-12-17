@@ -117,6 +117,25 @@ public class StationRegistry {
         changeExisting(stationId, Station::activated);
     }
 
+    /**
+     * Llega de la estación un mensaje que no se puede descifrar: su clave no coincide con la de
+     * WM_Central. Solo se avisa si cambia, porque por Kafka pueden llegar muchos seguidos.
+     */
+    public void messagesNotUnderstood(String stationId) {
+        Optional<Station> station = find(stationId);
+        if (station.isPresent() && !station.get().unreadableMessages()) {
+            changeExisting(stationId, Station::messagesNotUnderstood);
+        }
+    }
+
+    /** Vuelve a llegar de la estación un mensaje que se descifra bien. Solo se avisa si cambia. */
+    public void messagesUnderstood(String stationId) {
+        Optional<Station> station = find(stationId);
+        if (station.isPresent() && station.get().unreadableMessages()) {
+            changeExisting(stationId, Station::messagesUnderstood);
+        }
+    }
+
     /** Cambia una estación que ya existe. Si no existe, no hace nada y devuelve null. */
     private Station changeExisting(String stationId, UnaryOperator<Station> update) {
         return change(stationId, current -> current == null ? null : update.apply(current));

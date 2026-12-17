@@ -96,6 +96,14 @@ button:disabled {
     text-transform: uppercase;
 }
 
+/* Aviso de mensajes que Central no puede descifrar: se lee sobre cualquier color de tarjeta. */
+.unreadable {
+    padding: 4px 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.35);
+    font-weight: bold;
+}
+
 .progress {
     font-size: 0.9rem;
     font-variant-numeric: tabular-nums;

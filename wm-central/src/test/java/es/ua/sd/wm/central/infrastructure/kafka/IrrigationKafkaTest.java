@@ -137,7 +137,7 @@ class IrrigationKafkaTest {
     }
 
     @Test
-    void eventsNotEncryptedWithTheStationKeyAreIgnoredAndAudited() {
+    void eventsNotEncryptedWithTheStationKeyAreIgnoredAuditedAndShownUntilOneIsUnderstood() {
         connectStation("WS-03", "Plaza de los Luceros");
         String event = """
                 {"type":"IRRIGATION_ENDED","requestId":"R3","stationId":"WS-03","totalLitres":1.0,
@@ -149,6 +149,12 @@ class IrrigationKafkaTest {
 
         await().atMost(Duration.ofSeconds(15)).until(() -> auditActionsOf("WS-03").stream()
                 .filter("DECRYPT_FAILED"::equals).count() == 2);
+        await().atMost(Duration.ofSeconds(5)).until(() -> registry.find("WS-03").orElseThrow().unreadableMessages());
+
+        // Con la clave buena se vuelve a entender: el aviso de la tarjeta desaparece.
+        sendEncrypted(Topics.STATION_TELEMETRY, "WS-03", keysByStation.get("WS-03"), event);
+
+        await().atMost(Duration.ofSeconds(15)).until(() -> !registry.find("WS-03").orElseThrow().unreadableMessages());
     }
 
     @Test

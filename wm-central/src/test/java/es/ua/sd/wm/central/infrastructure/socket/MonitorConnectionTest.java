@@ -147,6 +147,27 @@ class MonitorConnectionTest {
     }
 
     @Test
+    void aMessageEncryptedWithAnotherKeyMarksTheStationUntilItAuthenticatesAgain() throws Exception {
+        String authKey = register("WS-72");
+        try (FakeMonitor monitor = new FakeMonitor()) {
+            monitor.authenticate("WS-72", authKey);
+
+            // Como si la clave hubiera cambiado solo en el extremo de la estación.
+            monitor.sendInClear(MessageCipher.encrypt("HEALTH#WS-72#OK", MessageCipher.newKey()));
+
+            await().atMost(Duration.ofSeconds(2)).until(monitor::isClosed);
+            await().atMost(Duration.ofSeconds(2))
+                    .until(() -> registry.find("WS-72").orElseThrow().unreadableMessages());
+        }
+        try (FakeMonitor monitor = new FakeMonitor()) {
+            monitor.authenticate("WS-72", authKey); // al autenticarse recibe otra vez la clave buena
+
+            await().atMost(Duration.ofSeconds(2))
+                    .until(() -> !registry.find("WS-72").orElseThrow().unreadableMessages());
+        }
+    }
+
+    @Test
     void anyMessageBeforeAuthClosesTheConnection() throws Exception {
         try (FakeMonitor monitor = new FakeMonitor()) {
             monitor.sendInClear("HEALTH#WS-54#OK");

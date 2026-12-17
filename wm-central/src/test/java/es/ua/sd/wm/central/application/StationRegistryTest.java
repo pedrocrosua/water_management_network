@@ -21,6 +21,43 @@ class StationRegistryTest {
     private final StationChangePublisher publisher = published::add;
 
     @Test
+    void messagesThatCannotBeDecryptedAreShownUntilOneIsUnderstoodAgain() {
+        repository.save(new Station("WS-01", "Canalejas", StationState.AVAILABLE, false));
+        StationRegistry registry = new StationRegistry(repository, List.of(publisher));
+        registry.connect("WS-01");
+        published.clear();
+
+        // Por Kafka pueden llegar muchos seguidos: solo se avisa cuando cambia.
+        registry.messagesNotUnderstood("WS-01");
+        registry.messagesNotUnderstood("WS-01");
+
+        assertThat(registry.find("WS-01").orElseThrow().unreadableMessages()).isTrue();
+        assertThat(registry.find("WS-01").orElseThrow().state()).isEqualTo(StationState.AVAILABLE);
+        assertThat(published).hasSize(1);
+
+        registry.messagesUnderstood("WS-01");
+        registry.messagesUnderstood("WS-01");
+
+        assertThat(registry.find("WS-01").orElseThrow().unreadableMessages()).isFalse();
+        assertThat(published).hasSize(2);
+    }
+
+    @Test
+    void authenticatingAgainClearsTheWarningBecauseTheStationReceivesTheRightKey() {
+        repository.save(new Station("WS-01", "Canalejas", StationState.AVAILABLE, false));
+        StationRegistry registry = new StationRegistry(repository, List.of(publisher));
+        registry.connect("WS-01");
+        registry.messagesNotUnderstood("WS-01");
+        registry.disconnect("WS-01");
+
+        assertThat(registry.find("WS-01").orElseThrow().unreadableMessages()).isTrue();
+
+        registry.connect("WS-01");
+
+        assertThat(registry.find("WS-01").orElseThrow().unreadableMessages()).isFalse();
+    }
+
+    @Test
     void onStartEveryStationIsShownAsDisconnected() {
         repository.save(new Station("WS-02", "Jardines", StationState.AVAILABLE, false));
         repository.save(new Station("WS-01", "Canalejas", StationState.IRRIGATING, false));

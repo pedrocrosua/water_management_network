@@ -138,6 +138,7 @@ final class MonitorSession {
                     invalid.getMessage());
             audit.record(claimedStationId, remoteIp, AuditAction.DECRYPT_FAILED,
                     "Mensaje que no se puede descifrar con la clave de la estación; se cierra la conexión");
+            registry.messagesNotUnderstood(claimedStationId); // el panel lo muestra en su tarjeta
             close();
             return;
         }
