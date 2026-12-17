@@ -140,6 +140,13 @@ public class StationMonitor implements EngineEvents, CentralEvents {
         log.warn(">>> WM_Central revoked the key of station {}: choose 3 to authenticate again", station.id());
     }
 
+    /** WM_Central envía algo que la estación no entiende: la conexión se cierra y se vuelve a intentar. */
+    @Override
+    public void messageNotUnderstood(String reason) {
+        log.error(">>> Messages from WM_Central cannot be understood ({}): the connection is closed and retried",
+                reason);
+    }
+
     @Override
     public synchronized void engineAnswered(boolean healthy) {
         if (healthy && leaking) {

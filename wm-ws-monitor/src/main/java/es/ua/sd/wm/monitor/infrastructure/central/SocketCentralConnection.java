@@ -105,13 +105,21 @@ public class SocketCentralConnection implements CentralConnection {
         channel.send(MessageCipher.encrypt(message.format(), key));
     }
 
-    /** Lanzar aquí hace que FrameChannel cierre la conexión. */
+    /**
+     * Lanzar aquí hace que FrameChannel cierre la conexión. Si el mensaje no se entiende, antes se
+     * avisa a la aplicación, para que la estación muestre por qué.
+     */
     private void handle(String text) {
-        // El Base64 nunca lleva '#': un mensaje con '#' va en claro.
-        if (text.contains(SocketMessage.SEPARATOR)) {
-            handleInClear(SocketMessage.parse(text));
-        } else {
-            handleEncrypted(text);
+        try {
+            // El Base64 nunca lleva '#': un mensaje con '#' va en claro.
+            if (text.contains(SocketMessage.SEPARATOR)) {
+                handleInClear(SocketMessage.parse(text));
+            } else {
+                handleEncrypted(text);
+            }
+        } catch (IllegalArgumentException | DecryptionException notUnderstood) {
+            events.messageNotUnderstood(notUnderstood.getMessage());
+            throw notUnderstood;
         }
     }
 

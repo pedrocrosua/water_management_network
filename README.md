@@ -56,6 +56,9 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
 - Alternativos:
   - Si la estación no está registrada en `WM_Registry`, Central responde `AUTH_KO`.
   - Si Central pierde la conexión con el Monitor, la estación pasa a `DISCONNECTED`.
+  - Si el Monitor no entiende un mensaje de Central (cifrado con otra clave o modificado por el
+    camino), muestra "Messages from WM_Central cannot be understood", cierra la conexión y
+    vuelve a conectar.
 - Código: `MonitorLink`, `StationMonitor`, `MonitorSession`, `StationAuthenticator`, `StationRegistry.connect`.
 
 **CU-02 · Vigilar la salud de una estación**

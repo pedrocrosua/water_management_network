@@ -111,7 +111,19 @@ class SocketCentralConnectionTest {
         centralSide.get(2, TimeUnit.SECONDS).send("STATE#WS-01#OUT_OF_SERVICE");
 
         await().atMost(Duration.ofSeconds(2)).until(() -> !connection.isOpen());
-        assertThat(events.received).isEmpty();
+        assertThat(events.received).containsExactly("not understood: Unexpected message in clear from WM_Central: STATE");
+    }
+
+    @Test
+    void aMessageEncryptedWithAnotherKeyIsReportedAndClosesTheConnection() throws Exception {
+        connectAccepted();
+
+        // Como si WM_Central y la estación no tuvieran la misma clave.
+        String withAnotherKey = MessageCipher.encrypt("STATE#WS-01#AVAILABLE", MessageCipher.newKey());
+        centralSide.get(2, TimeUnit.SECONDS).send(withAnotherKey);
+
+        await().atMost(Duration.ofSeconds(2)).until(() -> !connection.isOpen());
+        assertThat(events.received).containsExactly("not understood: Wrong key or modified message");
     }
 
     @Test
@@ -166,6 +178,11 @@ class SocketCentralConnectionTest {
         @Override
         public void keyRevoked() {
             received.add("key revoked");
+        }
+
+        @Override
+        public void messageNotUnderstood(String reason) {
+            received.add("not understood: " + reason);
         }
     }
 }

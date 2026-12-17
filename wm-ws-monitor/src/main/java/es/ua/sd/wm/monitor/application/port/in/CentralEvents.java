@@ -11,4 +11,10 @@ public interface CentralEvents {
 
     /** WM_Central ha revocado la clave de la estación (KEY_REVOKED) y cierra la conexión. */
     void keyRevoked();
+
+    /**
+     * WM_Central ha enviado algo que la estación no entiende: cifrado con otra clave, modificado
+     * por el camino o de un tipo inesperado. Después se cierra la conexión y se vuelve a intentar.
+     */
+    void messageNotUnderstood(String reason);
 }
