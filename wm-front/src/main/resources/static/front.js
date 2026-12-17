@@ -84,6 +84,7 @@ function showStations(stations) {
             textElement('p', station.location),
             textElement('p', stateLabel(station), 'state-label'),
             textElement('p', 'Registro: ' + (station.registered ? 'registrada en WM_Registry' : 'sin registrar')),
+            textElement('p', 'Credenciales: ' + credentialsText(station)),
             textElement('p', 'Autenticación: ' + (station.state === 'DISCONNECTED' ? 'desconectada' : 'autenticada')),
             textElement('p', 'Clave: ' + keyText(station)));
         if (station.weatherAlert) {
@@ -182,6 +183,18 @@ function showEvents(events) {
 // Las horas llegan en ISO-8601 desde Java, a veces con más de 3 decimales: se recortan a milisegundos.
 function parseTime(isoTime) {
     return new Date(String(isoTime).replace(/(\.\d{3})\d+/, '$1'));
+}
+
+/** Hasta cuándo valen las credenciales de WM_Registry (WM_Central las hace caducar). */
+function credentialsText(station) {
+    if (!station.credentialsExpireAt) {
+        return 'sin credenciales';
+    }
+    const expiresAt = parseTime(station.credentialsExpireAt);
+    if (expiresAt <= new Date()) {
+        return 'caducadas: hay que darse de baja y de alta otra vez';
+    }
+    return 'válidas hasta el ' + expiresAt.toLocaleString('es-ES');
 }
 
 function timeText(isoTime) {

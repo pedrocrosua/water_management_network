@@ -185,6 +185,14 @@ class StationMonitorTest {
         await().atMost(Duration.ofSeconds(2)).until(() -> central.reports.equals(List.of("LEAK")));
     }
 
+    @Test
+    void aRejectedAuthenticationSaysWhatToDo() {
+        assertThat(StationMonitor.rejectionText("Expired credentials")).isEqualTo(
+                "The credentials from WM_Registry have expired: choose 2 to sign off, 1 to sign up again and 3 to authenticate");
+        assertThat(StationMonitor.rejectionText("Station not registered"))
+                .isEqualTo("Station not registered. Choose 3 to try again");
+    }
+
     private void startMonitorAndWaitUntilConnected() {
         startMonitor();
         await().atMost(Duration.ofSeconds(2)).until(() -> central.healthMessages.get() >= 1);

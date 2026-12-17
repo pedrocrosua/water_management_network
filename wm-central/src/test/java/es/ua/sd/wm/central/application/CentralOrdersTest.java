@@ -46,7 +46,7 @@ class CentralOrdersTest {
                 notification -> { }, List.of(), savedIrrigations::add, new InMemoryOngoingIrrigations(),
                 new AuditLog(new InMemoryAudit()), Duration.ofSeconds(5));
         StationAuthenticator authenticator = new StationAuthenticator(new InMemoryCredentials(), keys, connections,
-                new AuditLog(new InMemoryAudit()), Clock.systemUTC());
+                new AuditLog(new InMemoryAudit()), Clock.systemUTC(), Duration.ofDays(7));
         orders = new CentralOrders(registry, irrigations, authenticator);
     }
 

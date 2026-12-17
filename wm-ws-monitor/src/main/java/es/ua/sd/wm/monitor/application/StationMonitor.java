@@ -74,7 +74,7 @@ public class StationMonitor implements EngineEvents, CentralEvents {
             try {
                 connectAndReportHealth();
             } catch (AuthenticationRejectedException rejected) {
-                log.error(">>> {}. Choose 3 to try again", rejected.getMessage());
+                log.error(">>> {}", rejectionText(rejected.getMessage()));
                 stopConnecting();
             } catch (IOException lost) {
                 if (isConnectionWanted()) {
@@ -232,6 +232,16 @@ public class StationMonitor implements EngineEvents, CentralEvents {
     }
 
     /** El color y el texto que muestra el panel de WM_Central para cada estado, con el motivo del naranja. */
+    /** Qué hacer cuando WM_Central rechaza la autenticación (el motivo llega en AUTH_KO). */
+    static String rejectionText(String reason) {
+        // El mismo texto que envía WM_Central cuando las credenciales han caducado.
+        if ("Expired credentials".equals(reason)) {
+            return "The credentials from WM_Registry have expired: choose 2 to sign off, 1 to sign up again"
+                    + " and 3 to authenticate";
+        }
+        return reason + ". Choose 3 to try again";
+    }
+
     static String stateText(String state, String reason) {
         String text = switch (state) {
             case "AVAILABLE" -> "VERDE - Disponible";

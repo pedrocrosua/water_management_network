@@ -5,6 +5,7 @@ import es.ua.sd.wm.central.domain.AuditEvent;
 import es.ua.sd.wm.central.domain.StationCredentials;
 import es.ua.sd.wm.common.security.MessageCipher;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,18 +17,43 @@ import static org.assertj.core.api.Assertions.assertThat;
 class StationAuthenticatorTest {
 
     private static final Instant NOW = Instant.parse("2026-12-11T10:00:00Z");
+    private static final Duration VALIDITY = Duration.ofDays(7);
 
     private final InMemoryCredentials credentials = new InMemoryCredentials();
     private final InMemoryStationKeys keys = new InMemoryStationKeys();
     private final RecordingConnections connections = new RecordingConnections();
     private final InMemoryAudit audit = new InMemoryAudit();
     private final StationAuthenticator authenticator = new StationAuthenticator(credentials, keys, connections,
-            new AuditLog(audit), Clock.fixed(NOW, ZoneOffset.UTC));
+            new AuditLog(audit), Clock.fixed(NOW, ZoneOffset.UTC), VALIDITY);
     private final String authKey = MessageCipher.newKey();
 
     @BeforeEach
     void registerTheStation() {
         credentials.save(new StationCredentials("WS-01", authKey, NOW.toString()));
+    }
+
+    @Test
+    void credentialsAreValidUntilTheyExpire() {
+        // Dada de alta hace 7 días menos un segundo: todavía valen.
+        credentials.save(new StationCredentials("WS-01", authKey, NOW.minus(VALIDITY).plusSeconds(1).toString()));
+
+        authenticate(NOW);
+
+        assertThat(authenticator.credentialsExpireAt("WS-01")).contains(NOW.plusSeconds(1));
+        assertThat(authenticator.credentialsExpireAt("WS-99")).isEmpty();
+    }
+
+    @Test
+    void expiredCredentialsAreRejectedUntilTheStationSignsUpAgain() {
+        credentials.save(new StationCredentials("WS-01", authKey, NOW.minus(VALIDITY).toString()));
+
+        assertRejected(authenticator.authenticate("WS-01", proof(authKey, "WS-01", NOW, "88.1.2.3"), "10.0.0.7"),
+                StationAuthenticator.EXPIRED_CREDENTIALS);
+        assertThat(audit.events.getLast().detail()).contains("Credenciales caducadas");
+
+        // Un alta nueva guarda otra fecha de alta, y las credenciales vuelven a valer.
+        credentials.save(new StationCredentials("WS-01", authKey, NOW.toString()));
+        authenticate(NOW.plusSeconds(1));
     }
 
     @Test

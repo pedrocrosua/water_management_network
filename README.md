@@ -55,6 +55,10 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
   4. La estación aparece en el panel como `AVAILABLE`.
 - Alternativos:
   - Si la estación no está registrada en `WM_Registry`, Central responde `AUTH_KO`.
+  - Las credenciales de `WM_Registry` caducan a los 7 días del alta (se cambia con la variable
+    `STATION_CREDENTIALS_VALIDITY_HOURS` de Central). Pasado ese tiempo, Central responde `AUTH_KO`
+    ("Expired credentials") y el Monitor indica que hay que darse de baja (`2`), de alta (`1`) y
+    autenticarse (`3`).
   - Si Central pierde la conexión con el Monitor, la estación pasa a `DISCONNECTED`.
   - Si el Monitor no entiende un mensaje de Central (cifrado con otra clave o modificado por el
     camino), muestra "Messages from WM_Central cannot be understood", cierra la conexión y
@@ -225,7 +229,8 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
   2. Cada 2 s, el navegador pide a `API_Central` las estaciones, los riegos en curso, el clima,
      los operarios y los últimos eventos de la auditoría.
   3. La página muestra cada estación con el color del panel de Central, si está registrada,
-     si está autenticada y la huella de su clave (nunca la clave); el tiempo de su ciudad y si
+     hasta cuándo valen sus credenciales, si está autenticada y la huella de su clave (nunca la
+     clave); el tiempo de su ciudad y si
      tiene alerta; y los eventos, con los errores en rojo y los avisos de `WM_W` en naranja.
 - Alternativos:
   - Si `API_Central` no contesta, la página muestra "API_Central no disponible", deja

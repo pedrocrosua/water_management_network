@@ -68,8 +68,10 @@ class ApplicationConfiguration {
 
     @Bean
     StationAuthenticator stationAuthenticator(CredentialRepository credentials, StationKeyRepository keys,
-                                              StationConnections connections, AuditLog audit) {
-        return new StationAuthenticator(credentials, keys, connections, audit, Clock.systemUTC());
+                                              StationConnections connections, AuditLog audit,
+                                              @Value("${station.credentials-validity-hours}") long validityHours) {
+        return new StationAuthenticator(credentials, keys, connections, audit, Clock.systemUTC(),
+                Duration.ofHours(validityHours));
     }
 
     @Bean

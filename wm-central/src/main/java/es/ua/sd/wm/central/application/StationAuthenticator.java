@@ -10,6 +10,7 @@ import es.ua.sd.wm.common.security.MessageCipher;
 import es.ua.sd.wm.common.web.ClientAddress;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -20,6 +21,9 @@ import java.util.Optional;
  * <p>La estación envía una prueba: "stationId#hora#IP" cifrado con su authKey. Si WM_Central la
  * descifra con la authKey que tiene guardada, la estación es quien dice ser, y la authKey nunca
  * ha viajado. Entonces recibe su clave de cifrado, cifrada a su vez con la authKey.
+ *
+ * <p>Las credenciales de WM_Registry caducan: pasado el tiempo configurado desde el alta, la
+ * estación tiene que darse de baja y de alta otra vez para conseguir una authKey nueva.
  */
 public class StationAuthenticator {
 
@@ -31,22 +35,27 @@ public class StationAuthenticator {
     static final String INVALID_CREDENTIALS = "Invalid credentials";
     static final String EXPIRED_PROOF = "Expired proof";
     static final String REPEATED_PROOF = "Repeated proof";
+    static final String EXPIRED_CREDENTIALS = "Expired credentials";
 
     private final CredentialRepository credentials;
     private final StationKeyRepository keys;
     private final StationConnections connections;
     private final AuditLog audit;
     private final Clock clock;
+    // Cuánto valen las credenciales desde el alta.
+    private final Duration credentialsValidity;
     // Hora de la última prueba aceptada de cada estación: una prueba repetida se rechaza.
     private final Map<String, Long> lastProofTimes = new HashMap<>();
 
     public StationAuthenticator(CredentialRepository credentials, StationKeyRepository keys,
-                                StationConnections connections, AuditLog audit, Clock clock) {
+                                StationConnections connections, AuditLog audit, Clock clock,
+                                Duration credentialsValidity) {
         this.credentials = credentials;
         this.keys = keys;
         this.connections = connections;
         this.audit = audit;
         this.clock = clock;
+        this.credentialsValidity = credentialsValidity;
     }
 
     /**
@@ -83,6 +92,12 @@ public class StationAuthenticator {
         if (lastTime != null && proofTime <= lastTime) {
             return reject(stationId, connectionIp, REPEATED_PROOF, "Prueba repetida: posible ataque de repetición");
         }
+        // La prueba es buena, pero las credenciales tienen que seguir en vigor.
+        Instant expiresAt = expiresAt(stored.get());
+        if (!clock.instant().isBefore(expiresAt)) {
+            return reject(stationId, connectionIp, EXPIRED_CREDENTIALS,
+                    "Credenciales caducadas el " + expiresAt + ": la estación tiene que darse de baja y de alta otra vez");
+        }
         lastProofTimes.put(stationId, proofTime);
 
         String ip = ClientAddress.looksLikeIp(parts[2]) ? parts[2] : connectionIp;
@@ -101,6 +116,15 @@ public class StationAuthenticator {
         connections.keyRevoked(stationId);
     }
 
+    /** Cuándo caducan las credenciales de la estación, para mostrarlo; vacío si no está registrada. */
+    public Optional<Instant> credentialsExpireAt(String stationId) {
+        Optional<StationCredentials> stored = credentials.find(stationId);
+        if (stored.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(expiresAt(stored.get()));
+    }
+
     /** La huella de la clave en vigor (nunca la clave), para mostrarla. */
     public Optional<String> keyFingerprint(String stationId) {
         return keys.find(stationId).map(MessageCipher::fingerprint);
@@ -115,6 +139,11 @@ public class StationAuthenticator {
         String newKey = MessageCipher.newKey();
         keys.save(stationId, newKey);
         return newKey;
+    }
+
+    /** El alta se guarda como texto ISO-8601 (Instant.toString()); caduca esa fecha más la validez. */
+    private Instant expiresAt(StationCredentials stored) {
+        return Instant.parse(stored.registeredAt()).plus(credentialsValidity);
     }
 
     private AuthenticationResult reject(String stationId, String ip, String reason, String detail) {

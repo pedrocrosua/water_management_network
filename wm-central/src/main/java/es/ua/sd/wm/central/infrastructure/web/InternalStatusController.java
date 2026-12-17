@@ -13,8 +13,10 @@ import es.ua.sd.wm.central.domain.Operator;
 import es.ua.sd.wm.central.domain.Station;
 import es.ua.sd.wm.common.event.IrrigationRequest;
 import es.ua.sd.wm.common.weather.WeatherReading;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -30,10 +32,12 @@ class InternalStatusController {
 
     /**
      * Una estación para el Front. "registered": tiene credenciales de WM_Registry; "blocked": la
-     * bloqueó WM_Central; "keyFingerprint": la huella de su clave activa, nunca la clave.
+     * bloqueó WM_Central; "keyFingerprint": la huella de su clave activa, nunca la clave;
+     * "credentialsExpireAt": cuándo caducan sus credenciales (null si no está registrada).
      */
     record StationStatus(String id, String location, String state, String outOfServiceReason, boolean registered,
-                         boolean blocked, boolean keyRevoked, boolean weatherAlert, String keyFingerprint) {
+                         boolean blocked, boolean keyRevoked, boolean weatherAlert, String keyFingerprint,
+                         String credentialsExpireAt) {
     }
 
     /** Un riego en marcha, con lo regado hasta ahora. */
@@ -68,10 +72,15 @@ class InternalStatusController {
     List<StationStatus> stations() {
         List<StationStatus> result = new ArrayList<>();
         for (Station station : stations.findAll()) {
+            String credentialsExpireAt = null;
+            Optional<Instant> expiresAt = authenticator.credentialsExpireAt(station.id());
+            if (expiresAt.isPresent()) {
+                credentialsExpireAt = expiresAt.get().toString();
+            }
             result.add(new StationStatus(station.id(), station.location(), station.state().name(),
                     station.outOfServiceReason(), credentials.find(station.id()).isPresent(), station.outOfService(),
                     station.keyRevoked(), station.weatherAlert(),
-                    authenticator.keyFingerprint(station.id()).orElse(null)));
+                    authenticator.keyFingerprint(station.id()).orElse(null), credentialsExpireAt));
         }
         return result;
     }
