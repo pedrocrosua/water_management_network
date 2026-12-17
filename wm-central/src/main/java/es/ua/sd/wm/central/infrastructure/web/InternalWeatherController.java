@@ -35,11 +35,13 @@ class InternalWeatherController {
 
     /** 204 si se guarda; 404 si la estación no existe; 400 si el id no coincide con el de la lectura. */
     @PutMapping("/weather/{stationId}")
-    ResponseEntity<String> reading(@PathVariable String stationId, @RequestBody WeatherReading reading) {
+    ResponseEntity<String> reading(@PathVariable String stationId, @RequestBody WeatherReading reading,
+                                   HttpServletRequest request) {
         if (!stationId.equals(reading.stationId())) {
             return ResponseEntity.badRequest().body("The station id of the reading does not match the URL");
         }
-        return weather.readingReceived(reading) ? ResponseEntity.noContent().build() : unknown(stationId);
+        boolean known = weather.readingReceived(reading, ClientIp.ofInternalCall(request));
+        return known ? ResponseEntity.noContent().build() : unknown(stationId);
     }
 
     /** 204 si se aplica (o ya estaba); 404 si la estación no existe. */

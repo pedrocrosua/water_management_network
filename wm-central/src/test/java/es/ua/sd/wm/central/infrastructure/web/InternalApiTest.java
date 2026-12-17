@@ -88,6 +88,27 @@ class InternalApiTest {
         assertThat(send(cancel).statusCode()).isEqualTo(204);
         assertThat(send(withToken(get("/internal/stations")).build()).body()).contains("\"weatherAlert\":false");
         assertThat(send(get("/internal/stations").build()).statusCode()).isEqualTo(401);
+
+        // WM_W no ha podido leer el tiempo: WM_Central lo deja en la auditoría.
+        String failed = "{\"stationId\":\"WS-08\",\"city\":\"Teruel,ES\",\"temperature\":null,\"condition\":null,"
+                + "\"alert\":false,\"message\":\"OpenWeather no responde\",\"readAt\":\"2026-12-11T10:00:04Z\"}";
+        assertThat(send(put("/internal/weather/WS-08", failed)).statusCode()).isEqualTo(204);
+        assertThat(send(withToken(get("/internal/events")).build()).body())
+                .contains("\"action\":\"ERROR\"", "Imposible acceder al clima de WS-08");
+    }
+
+    @Test
+    void thePanelSeesTheLatestEventsWithoutTheInternalToken() throws Exception {
+        String registration = "{\"location\":\"Parque de la Ereta\",\"authKey\":\"" + MessageCipher.newKey() + "\"}";
+        assertThat(send(put("/internal/registrations/WS-09", registration)).statusCode()).isEqualTo(201);
+
+        HttpResponse<String> events = send(get("/api/events").build());
+        assertThat(events.statusCode()).isEqualTo(200);
+        assertThat(events.body()).contains("\"action\":\"REGISTERED\"", "WS-09");
+
+        // Con limit=1, solo el más reciente.
+        String newest = send(get("/api/events?limit=1").build()).body();
+        assertThat(newest.split("\"action\"")).hasSize(2);
     }
 
     private HttpRequest.Builder get(String path) {

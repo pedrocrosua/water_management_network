@@ -110,3 +110,40 @@ button:disabled {
 @keyframes blink {
     50% { opacity: 0.55; }
 }
+
+.events {
+    padding: 0 24px 24px;
+}
+
+.events h2 {
+    margin: 0 0 8px;
+    font-size: 1.1rem;
+}
+
+.events table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #ffffff;
+    font-size: 0.9rem;
+}
+
+.events th,
+.events td {
+    padding: 6px 10px;
+    border: 1px solid #dde2e6;
+    text-align: left;
+}
+
+.events tr.error td {
+    color: var(--leak);
+}
+
+.events tr.alert td {
+    color: var(--out-of-service);
+    font-weight: bold;
+}
+
+.events .empty {
+    color: var(--disconnected);
+    font-style: italic;
+}

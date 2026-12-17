@@ -126,8 +126,10 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
 **CU-08 · Monitorizar la red**
 - Actor: operador de Central.
 - Flujo: el panel web muestra todas las estaciones con su color de estado y el progreso
-  de los riegos. Se actualiza solo, mediante eventos del servidor (SSE).
-- Código: `PanelBroadcaster`, `panel.js`.
+  de los riegos. Se actualiza solo, mediante eventos del servidor (SSE). Debajo muestra los
+  últimos eventos y errores de la auditoría (`GET /api/events`, cada 2 s), con los errores en
+  rojo y los avisos de `WM_W` en naranja.
+- Código: `PanelBroadcaster`, `EventController`, `panel.js`.
 
 **CU-09 · Cortar un riego cuando aparece una avería**
 - Actor: sistema.
@@ -192,6 +194,9 @@ Java + Spring Boot · Apache Kafka · SQLite · Docker · Railway
      NARANJA; si estaba regando, el riego termina con normalidad y después pasa a NARANJA. El
      Monitor muestra el motivo (`STATE#…#OUT_OF_SERVICE#WEATHER`).
   5. Al cancelarse la alerta, la estación vuelve a VERDE, salvo que esté bloqueada o sin clave.
+  6. Si `WM_W` no puede leer el tiempo (por ejemplo, OpenWeather no responde), envía la lectura
+     sin temperatura y con el error. Central lo apunta en la auditoría como `ERROR` la primera
+     vez y cada vez que cambia el error, y el panel y el Front lo muestran.
 - Alternativos:
   - Las ciudades y la API key se cambian desde el menú de `WM_W` (opciones 2 y 3) o editando
     el fichero; se aplican en la ronda siguiente, sin reiniciar nada.

@@ -1,4 +1,5 @@
 // Muestra cada estación como una tarjeta de color y la mantiene al día con el flujo en directo del servidor.
+// Debajo, los últimos eventos y errores de la auditoría.
 
 const STATE_LABELS = {
     AVAILABLE: 'Disponible',
@@ -119,6 +120,57 @@ function textElement(tag, text, cssClass) {
     return element;
 }
 
+// Acciones de la auditoría que son errores o intentos rechazados: se ven en rojo.
+const ERROR_ACTIONS = ['AUTH_FAILED', 'DECRYPT_FAILED', 'ACCESS_DENIED', 'IRRIGATION_DENIED', 'LEAK', 'ERROR'];
+const EVENTS_TO_SHOW = 30;
+const REFRESH_MILLIS = 2000;
+
+// Los últimos eventos de la auditoría, como en el Front: errores en rojo y avisos de WM_W en naranja.
+function showEvents(events) {
+    const rows = [];
+    for (const event of events) {
+        let cssClass = '';
+        if (ERROR_ACTIONS.includes(event.action)) {
+            cssClass = 'error';
+        } else if (event.actor === 'WM_W') {
+            cssClass = 'alert';
+        }
+        const row = document.createElement('tr');
+        row.className = cssClass;
+        for (const value of [timeText(event.timestamp), event.actor, event.ip, event.action, event.detail]) {
+            row.append(textElement('td', value ?? '-'));
+        }
+        rows.push(row);
+    }
+    if (rows.length === 0) {
+        const cell = textElement('td', 'Todavía no hay eventos', 'empty');
+        cell.colSpan = 5;
+        const emptyRow = document.createElement('tr');
+        emptyRow.append(cell);
+        rows.push(emptyRow);
+    }
+    document.getElementById('events').replaceChildren(...rows);
+}
+
+// Java envía la hora en ISO-8601, a veces con más de 3 decimales: se recortan a milisegundos.
+function timeText(isoTime) {
+    const date = new Date(String(isoTime).replace(/(\.\d{3})\d+/, '$1'));
+    return isNaN(date) ? isoTime : date.toLocaleTimeString('es-ES');
+}
+
+// Cada 2 s pide los últimos eventos; la siguiente petición sale cuando termina la anterior.
+async function refreshEventsForever() {
+    try {
+        const response = await fetch('/api/events?limit=' + EVENTS_TO_SHOW);
+        if (response.ok) {
+            showEvents(await response.json());
+        }
+    } catch (error) {
+        // Sin conexión con Central: ya lo avisa la línea de conexión de arriba.
+    }
+    setTimeout(refreshEventsForever, REFRESH_MILLIS);
+}
+
 document.getElementById('irrigate-all').addEventListener('click', () => sendOrder('irrigate'));
 document.getElementById('block-all').addEventListener('click', () => sendOrder('block'));
 document.getElementById('activate-all').addEventListener('click', () => sendOrder('activate'));
@@ -129,3 +181,5 @@ stream.addEventListener('station', event => showStation(JSON.parse(event.data)))
 stream.addEventListener('telemetry', event => showTelemetry(JSON.parse(event.data)));
 stream.onopen = () => { connectionText.textContent = 'Conectado a Central'; };
 stream.onerror = () => { connectionText.textContent = 'Sin conexión con Central, reintentando…'; };
+
+refreshEventsForever();

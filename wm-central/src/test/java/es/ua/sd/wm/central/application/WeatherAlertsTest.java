@@ -80,13 +80,39 @@ class WeatherAlertsTest {
     @Test
     void unknownStationsAreRejectedAndOnlyTheLatestReadingIsKept() {
         assertThat(weather.alert("WS-99", "lluvia", "10.0.0.5")).isFalse();
-        assertThat(weather.readingReceived(reading("WS-99", 20.0))).isFalse();
+        assertThat(weather.readingReceived(reading("WS-99", 20.0), "10.0.0.5")).isFalse();
 
-        assertThat(weather.readingReceived(reading("WS-01", 12.0))).isTrue();
-        assertThat(weather.readingReceived(reading("WS-01", -1.0))).isTrue();
+        assertThat(weather.readingReceived(reading("WS-01", 12.0), "10.0.0.5")).isTrue();
+        assertThat(weather.readingReceived(reading("WS-01", -1.0), "10.0.0.5")).isTrue();
 
         assertThat(weather.latestReadings()).extracting(WeatherReading::temperature).containsExactly(-1.0);
         assertThat(auditEvents.events).isEmpty();
+    }
+
+    @Test
+    void aWeatherErrorIsAuditedOnceAndAgainOnlyWhenItChanges() {
+        weather.readingReceived(weatherError("WS-01", "OpenWeather no responde"), "10.0.0.9");
+        weather.readingReceived(weatherError("WS-01", "OpenWeather no responde"), "10.0.0.9");
+
+        assertThat(actions()).containsExactly(AuditAction.ERROR);
+        AuditEvent error = auditEvents.events.get(0);
+        assertThat(error.actor()).isEqualTo("WM_W");
+        assertThat(error.ip()).isEqualTo("10.0.0.9");
+        assertThat(error.detail()).isEqualTo("Imposible acceder al clima de WS-01 (Alicante,ES): OpenWeather no responde");
+
+        // Otro error, una lectura buena y el mismo error otra vez: se auditan los dos errores, no la lectura.
+        weather.readingReceived(weatherError("WS-01", "OpenWeather no acepta la API key"), "10.0.0.9");
+        weather.readingReceived(reading("WS-01", 12.0), "10.0.0.9");
+        weather.readingReceived(weatherError("WS-01", "OpenWeather no acepta la API key"), "10.0.0.9");
+
+        assertThat(actions()).containsExactly(AuditAction.ERROR, AuditAction.ERROR, AuditAction.ERROR);
+    }
+
+    @Test
+    void aVeryLongWeatherErrorIsShortenedInTheAudit() {
+        weather.readingReceived(weatherError("WS-01", "x".repeat(1000)), "10.0.0.9");
+
+        assertThat(auditEvents.events.get(0).detail()).hasSizeLessThan(300);
     }
 
     private List<AuditAction> actions() {
@@ -100,6 +126,11 @@ class WeatherAlertsTest {
     private static WeatherReading reading(String stationId, double temperature) {
         return new WeatherReading(stationId, "Alicante,ES", temperature, "Clear", temperature < 0,
                 temperature + " ºC", "2026-12-11T10:00:00Z");
+    }
+
+    /** Lo que envía WM_W cuando no ha podido leer el tiempo: sin temperatura y con el error. */
+    private static WeatherReading weatherError(String stationId, String message) {
+        return new WeatherReading(stationId, "Alicante,ES", null, null, false, message, "2026-12-17T10:00:00Z");
     }
 
     private static final class InMemoryStations implements StationRepository {
